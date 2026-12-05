@@ -1,15 +1,40 @@
 """Repository management service: Git operations, CRUD."""
 
+import io
 import shutil
+import tarfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from src.auth.models import User
 from src.config import settings
+from src.encryption import encrypt_value
 from src.repos.models import ProjectMember, Repository
 from src.repos.schemas import RepoCreate, RepoUpdate
+
+
+def in_workspace(local_path: str) -> bool:
+    """True when ``local_path`` lies strictly inside ``WORKSPACE_DIR`` (resolved).
+
+    The only places RoboScope deletes a repository folder (clone, delete) ask
+    this first: a name that slipped past the schema, a legacy row or a hand
+    edit must never let them remove a folder RoboScope did not create.
+    """
+    ws = Path(settings.WORKSPACE_DIR).resolve()
+    path = Path(local_path).resolve()
+    return path != ws and path.is_relative_to(ws)
+
+
+def workspace_folder_taken(db: Session, name: str) -> bool:
+    """True when a repository already uses the workspace folder a Git repository
+    named `name` would be cloned into (a renamed one keeps its folder). Compared
+    case-insensitively: one folder on macOS and Windows."""
+    target = str(Path(settings.WORKSPACE_DIR) / name).lower()
+    paths = db.scalars(select(Repository.local_path))
+    return any(str(Path(p)).lower() == target for p in paths if p)
 
 
 def list_repositories(
@@ -83,9 +108,18 @@ def create_repository(db: Session, data: RepoCreate, user_id: int) -> Repository
     return repo
 
 
-def update_repository(db: Session, repo: Repository, data: RepoUpdate) -> Repository:
+def update_repository(
+    db: Session, repo: Repository, data: RepoUpdate, user: User | None = None
+) -> Repository:
     """Update repository fields."""
     update_data = data.model_dump(exclude_unset=True)
+    if "hosting_token" in update_data:
+        token = (update_data.pop("hosting_token") or "").strip()
+        repo.hosting_token = encrypt_value(token) if token else None
+    if "repair" in update_data:  # #119: who switches it on is who repairs act as
+        repo.repair_user_id = user.id if update_data.pop("repair") and user else None
+    if "hosting_kind" in update_data:
+        update_data["hosting_kind"] = update_data["hosting_kind"] or None
     for key, value in update_data.items():
         setattr(repo, key, value)
     db.flush()
@@ -140,10 +174,9 @@ def delete_repository(db: Session, repo: Repository) -> None:
             else:
                 db.execute(delete(table).where(where))
 
-    if repo.repo_type == "git":
-        local_path = Path(repo.local_path)
-        if local_path.exists():
-            shutil.rmtree(local_path, ignore_errors=True)
+    # A local-folder repository points at the user's own folder: never removed.
+    if repo.repo_type == "git" and in_workspace(repo.local_path):
+        shutil.rmtree(repo.local_path, ignore_errors=True)
     db.delete(repo)
     db.flush()
 
@@ -177,6 +210,8 @@ def clone_repository(git_url: str, local_path: str, branch: str = "main"):
     """Clone a git repository (synchronous, for background tasks)."""
     from git import Repo
 
+    if not in_workspace(local_path):
+        raise ValueError(f"refusing to clone outside the workspace: {local_path}")
     path = Path(local_path)
     if path.exists():
         shutil.rmtree(path)
@@ -200,6 +235,47 @@ def sync_repository(local_path: str, branch: str | None = None) -> str:
         return f"synced to {repo.head.commit.hexsha[:8]}"
     except GitCommandError as e:
         return f"error: {e}"
+
+
+class BranchExportError(Exception):
+    """The branch could not be fetched or written out; the message is user-facing."""
+
+
+def export_branch(
+    local_path: str,
+    branch: str,
+    dest: Path,
+    timeout: int = 120,
+    default_branch: str | None = None,
+) -> str:
+    """Fetch `origin/<branch>` into the repository and write its files to `dest`.
+
+    The shared working copy is left as it is (no checkout), so a branch run never
+    changes what other runs, the explorer or the editor see. `dest` holds plain files,
+    no `.git`. Returns the exported commit. On any error `dest` is removed again.
+    """
+    from git import GitCommandError, InvalidGitRepositoryError, NoSuchPathError, Repo
+
+    ref = f"refs/remotes/origin/{branch}"
+    try:
+        repo = Repo(local_path)
+        # Goes into a refspec: refuse anything git would not accept as a branch name.
+        repo.git.check_ref_format("--branch", branch)
+        repo.git.fetch("origin", f"+refs/heads/{branch}:{ref}", kill_after_timeout=timeout)
+        commit = repo.commit(ref).hexsha
+        archive = io.BytesIO()
+        repo.archive(archive, ref, format="tar")
+    except (GitCommandError, InvalidGitRepositoryError, NoSuchPathError, ValueError):
+        hint = f"; the repository's default branch is '{default_branch}'" if default_branch else ""
+        raise BranchExportError(f"branch '{branch}' cannot be fetched from origin{hint}") from None
+    archive.seek(0)
+    try:
+        with tarfile.open(fileobj=archive) as tar:
+            tar.extractall(dest, filter="data")  # repo content: no links out of dest
+    except (tarfile.TarError, OSError) as e:  # FilterError: a link or path out of dest
+        shutil.rmtree(dest, ignore_errors=True)
+        raise BranchExportError(f"branch '{branch}' cannot be written out: {e}") from None
+    return commit
 
 
 def list_branches(local_path: str) -> list[dict]:

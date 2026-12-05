@@ -99,7 +99,7 @@ jobs:
             curl -sf http://127.0.0.1:5173 && echo "Frontend ready" && break || sleep 1
           done
       - name: Run Phase 4 axe specs
-        run: cd e2e && npx playwright test phase4-accessibility.spec.ts
+        run: cd e2e && npx playwright test phase4-accessibility.spec.ts assistant-accessibility.spec.ts
 
   full-regression:
     name: Gate 5 — Full backend + frontend regression
@@ -205,6 +205,9 @@ jobs:
           # ImportError here is exactly the roboheal-404 regression.
           & $py -c "import RoboScopeHeal; print('roboheal import OK')"
           if ($LASTEXITCODE -ne 0) { throw "robotframework-roboscopeheal did not install" }
+          # Same failure mode for the in-repo CLI wheel the backend depends on (ADR-0004).
+          & $py -c "import roboscope.failure_digest; print('roboscope CLI import OK')"
+          if ($LASTEXITCODE -ne 0) { throw "robotframework-roboscope did not install" }
           # EXEC.9 — DataDriver must be present in the offline bundle too, or
           # data-driven suites fail only on air-gapped installs.
           & $py -c "import DataDriver; print('DataDriver import OK')"
@@ -247,3 +250,8 @@ jobs:
         run: cd frontend && npm ci
       - name: Locale parity + language/docs consistency
         run: cd frontend && npm run test:unit -- --run locale-parity ZhLocaleParity language-and-docs-consistency
+
+  cli-package:
+    name: Gate 9 — CLI package
+    # Lives in cli-gate.yml so the PyPI publish workflow (cli-publish.yml) runs the same gate.
+    uses: ./.github/workflows/cli-gate.yml

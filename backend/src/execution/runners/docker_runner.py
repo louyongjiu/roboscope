@@ -6,12 +6,13 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from roboscope.run_resolver import build_robot_argv, resolve_run_spec
+
 from src.config import settings
 from src.docker_client import (
     DockerNotAvailableError,  # re-exported for backwards-compat callers
     get_docker_client,
 )
-from src.execution.resolver import build_robot_argv, resolve_run_spec
 from src.execution.runners.base import AbstractRunner, RunResult
 
 logger = logging.getLogger("roboscope.execution.docker")
@@ -110,6 +111,20 @@ class DockerRunner(AbstractRunner):
                 output_dir=output_dir,
                 cancelled=True,
                 error_message="Run cancelled before execution started",
+                duration_seconds=time.time() - start_time,
+            )
+        # #106: the whole-run guard is a host file that the container cannot load, so a
+        # run whose directory holds a target map is refused rather than run unguarded.
+        if (Path(repo_path) / "targets.toml").is_file():
+            return RunResult(
+                success=False,
+                exit_code=-1,
+                output_dir=output_dir,
+                error_message=(
+                    "This repository has a target map (targets.toml), so its runs are "
+                    "guarded, and the Docker runner cannot load the guard. Use the "
+                    "subprocess runner."
+                ),
                 duration_seconds=time.time() - start_time,
             )
         client = self._get_client()
@@ -283,7 +298,7 @@ class DockerRunner(AbstractRunner):
     ) -> str:
         """Build the robot command for Docker execution.
 
-        Delegates to the shared :mod:`src.execution.resolver` builder (Story
+        Delegates to the shared :mod:`roboscope.run_resolver` builder (Story
         EXEC.1) — same argument sequence and validation as the subprocess
         runner, differing only in the Python executable (``python``) and the
         container output dir (``/output``). The builder is now ``--listener``

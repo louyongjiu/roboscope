@@ -4,6 +4,7 @@ import contextlib
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import PlainTextResponse
@@ -20,7 +21,8 @@ from src.auth.dependencies import (
 from src.auth.models import User
 from src.database import get_db
 from src.environments.models import Environment
-from src.execution.models import ExecutionRun, RunnerType, RunStatus
+from src.execution.masking import mask_json, run_masker, secret_values
+from src.execution.models import ExecutionRun, RunnerType, RunStatus, RunType
 from src.execution.schemas import (
     RunCreate,
     RunListResponse,
@@ -79,6 +81,19 @@ def start_run(
         ).scalar_one_or_none()
         repo_root = repo.local_path if repo else None
     gate_advanced_execution(db, request, current_user, data.advanced_config, repo_root)
+
+    # #85: batch and scheduled runs run the shared working copy, so they cannot honour
+    # another branch; refuse rather than record a branch that was not run.
+    from src.execution.service import WORKING_COPY_RUN_TYPES
+
+    if data.branch is not None and data.run_type in WORKING_COPY_RUN_TYPES:
+        repo = db.get(Repository, data.repository_id)
+        if repo and data.branch != repo.default_branch:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                f"a {data.run_type} run runs the default branch '{repo.default_branch}'; "
+                f"start a single or folder run for branch '{data.branch}'",
+            )
 
     # Override runner_type from environment's default if an environment is set
     if data.environment_id:
@@ -160,7 +175,10 @@ def get_run_detail(
     run = get_run(db, run_id)
     if run is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
-    return run
+    return mask_json(
+        RunResponse.model_validate(run).model_dump(mode="json"),
+        run_masker(db, run.environment_id),
+    )
 
 
 # --- Pending-run activity (Story EXEC-1) ---
@@ -321,7 +339,8 @@ def _extract_failed_locators(output_text: str) -> list[str]:
 def get_run_selector_health(
     run_id: int,
     db: Session = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
+    # #107: reads the run's output, so the same gate as the output itself.
+    _current_user: User = Depends(require_effective_role_for_run(Role.VIEWER)),
 ) -> SelectorHealthResponse:
     """Story SH-1 — cross-reference a run's failed selectors with the
     recording's sidecar `.rbs.json` and return the ranked alternative
@@ -382,7 +401,7 @@ def get_run_selector_health(
                     output_text_parts.append(p.read_text(encoding="utf-8", errors="replace"))
     if run.error_message:
         output_text_parts.append(run.error_message)
-    combined = "\n".join(output_text_parts)
+    combined = run_masker(db, run.environment_id)("\n".join(output_text_parts))
     failed_locators = _extract_failed_locators(combined)
 
     hits: list[SelectorHealthHit] = []
@@ -474,12 +493,62 @@ def get_run_heal_report(
         audit_path,
         output_xml=output_xml if output_xml.is_file() else None,
     )
+    mask = run_masker(db, run.environment_id)
     return HealReportOut(
         total_heals=report.total_heals,
         confirmed=report.confirmed,
         suspect=report.suspect,
-        entries=[HealAuditEntryOut(**e.to_dict()) for e in report.entries],
+        entries=[HealAuditEntryOut(**mask_json(e.to_dict(), mask)) for e in report.entries],
     )
+
+
+@router.get("/runs/{run_id}/failures")
+def get_run_failure_digest(
+    run_id: int,
+    db: Session = Depends(get_db),
+    # Same gate as the heal report: a repo-scoped read of one run.
+    _current_user: User = Depends(require_effective_role_for_run(Role.VIEWER)),
+) -> dict:
+    """Failure digest of a run: the JSON `roboscope failures --json` prints locally.
+
+    Test sources and heal locations are made relative to the repository checkout, so the CLI prints
+    the same path an agent standing in its own clone of the project would see.
+    """
+    from roboscope.failure_digest import build
+    from robot.errors import DataError
+
+    from src.repos.models import Repository
+
+    run = db.get(ExecutionRun, run_id)
+    output_xml = Path(run.output_dir) / "output.xml" if run and run.output_dir else None
+    if output_xml is None or not output_xml.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "output.xml not available for this run")
+    try:
+        digest = build(output_xml)
+    except (DataError, OSError) as err:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY, f"cannot read output.xml: {err}"
+        ) from None
+    from src.execution.service import branch_checkout
+
+    # A branch run's own copy (#85, removed when the run ended: compared by path only),
+    # else the repository's working copy.
+    roots = [branch_checkout(run).absolute()]
+    if repo := db.get(Repository, run.repository_id):
+        roots.append(Path(repo.local_path).absolute())
+    places = [(c, "source") for c in digest["causes"]]
+    if digest["heals"]:
+        places += [(e, "file") for e in digest["heals"]["entries"]]
+    for item, key in places:
+        root = next((r for r in roots if item[key] and Path(item[key]).is_relative_to(r)), None)
+        if root:
+            item[key] = str(Path(item[key]).relative_to(root))
+    # The CLI can mask only names its own target map declares, so the server masks the
+    # team's secrets, cut-off forms included (the digest cuts long text).
+    from roboscope.masking import mask_values
+
+    secrets = secret_values(db, run.environment_id)
+    return mask_json(digest, lambda text: mask_values(text, secrets))
 
 
 class HealPatchApplyResponse(BaseModel):
@@ -529,6 +598,16 @@ def apply_heal_patch(
         raise HTTPException(status_code=404, detail="Run not found")
     if not run.output_dir:
         raise HTTPException(status_code=404, detail="Run has no output directory")
+    from src.execution.service import runs_own_branch
+
+    repo = db.get(Repository, run.repository_id)
+    if repo and runs_own_branch(run, repo.default_branch):
+        # #85: the shared working copy holds another branch than the one this run tested.
+        raise HTTPException(
+            status_code=409,
+            detail=f"Run {run.id} tested branch '{run.branch}': apply the heal on that "
+            "branch and push it",
+        )
 
     audit_path = Path(run.output_dir) / "heal_audit.jsonl"
     output_xml = Path(run.output_dir) / "output.xml"
@@ -840,6 +919,11 @@ def retry_run_endpoint(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Can only retry failed, errored, or timed-out runs",
         )
+    if run.run_type == RunType.WORKSPACE:  # its staged files went with it (#114)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A run of the assistant's workspace is run again from its conversation",
+        )
     new_run = retry_run(db, run, current_user.id)
     db.commit()
 
@@ -864,9 +948,10 @@ def retry_run_endpoint(
 @router.get("/runs/{run_id}/output")
 def get_run_output(
     run_id: int,
-    stream: str = Query(default="stdout", description="stdout or stderr"),
+    stream: Literal["stdout", "stderr"] = Query(default="stdout"),
     db: Session = Depends(get_db),
-    _current_user: User = Depends(get_current_user),
+    # #107: a run's output is read with the read role on its repository.
+    _current_user: User = Depends(require_effective_role_for_run(Role.VIEWER)),
 ):
     """Get stdout or stderr output of a run."""
     run = get_run(db, run_id)
@@ -880,7 +965,7 @@ def get_run_output(
         return PlainTextResponse("")
 
     content = log_file.read_text(encoding="utf-8", errors="replace")
-    return PlainTextResponse(content)
+    return PlainTextResponse(run_masker(db, run.environment_id)(content))
 
 
 @router.get("/runs/{run_id}/report")
