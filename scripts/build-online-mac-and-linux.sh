@@ -90,37 +90,42 @@ echo "    Requirements: $(wc -l < "$DIST/requirements.txt" | tr -d ' ') packages
 # the vendored source tree and ship a tiny wheels/ directory alongside
 # requirements.txt so the install command can resolve roboscopeheal
 # locally via --find-links, while everything else still comes from PyPI.
-RFHEAL_VENDOR="$ROOT/backend/vendor/robotframework-roboscopeheal"
-if [ ! -d "$RFHEAL_VENDOR" ]; then
-  echo "ERROR: $RFHEAL_VENDOR missing — the online install would 404 on" >&2
-  echo "       robotframework-roboscopeheal (not on PyPI). Aborting." >&2
-  exit 1
-fi
-echo "==> Building robotframework-roboscopeheal wheel from vendor..."
+# The CLI distribution `robotframework-roboscope` (top-level cli/, ADR-0004)
+# is not on PyPI either and ships the same way.
 mkdir -p "$DIST/wheels"
 python3 -m pip install --quiet --upgrade build 2>/dev/null || true
-(cd "$RFHEAL_VENDOR" \
- && python3 -m build --wheel --outdir "$DIST/wheels" 2>&1 \
- | grep -iE "built|error|warn" || true)
-# Hosts whose python3 lacks pip/build (Homebrew 3.14, PEP 668) fail the
-# step above SILENTLY ("No module named build" matches none of the grep
-# alternatives) — fall back to `uv build`, then hard-fail if the wheel
-# still isn't there: without it the install scripts fall through to a
-# plain PyPI install and 404 on roboscopeheal (regression PR #48).
-if ! ls "$DIST"/wheels/robotframework_roboscopeheal-*.whl >/dev/null 2>&1; then
-  UV_FALLBACK="${UV_PATH:-$(command -v uv || true)}"
-  if [ -n "$UV_FALLBACK" ]; then
-    echo "    python3 -m build unavailable — using uv build fallback..."
-    "$UV_FALLBACK" build --wheel --out-dir "$DIST/wheels" "$RFHEAL_VENDOR" 2>&1 \
-      | grep -iE "success|error" || true
+for SPEC in "robotframework-roboscopeheal|$ROOT/backend/vendor/robotframework-roboscopeheal" \
+            "robotframework-roboscope|$ROOT/cli"; do
+  PKG="${SPEC%%|*}"; IN_REPO_PKG="${SPEC#*|}"
+  if [ ! -d "$IN_REPO_PKG" ]; then
+    echo "ERROR: $IN_REPO_PKG missing — the online install would 404 on" >&2
+    echo "       $PKG (not on PyPI). Aborting." >&2
+    exit 1
   fi
-fi
-if ! ls "$DIST"/wheels/robotframework_roboscopeheal-*.whl >/dev/null 2>&1; then
-  echo "ERROR: robotframework-roboscopeheal wheel missing from $DIST/wheels —" >&2
-  echo "       the online install would 404 on roboscopeheal. Aborting build." >&2
-  exit 1
-fi
-echo "    Wheel: $(ls "$DIST/wheels"/*.whl 2>/dev/null | head -1)"
+  echo "==> Building $PKG wheel from $IN_REPO_PKG..."
+  (cd "$IN_REPO_PKG" \
+   && python3 -m build --wheel --outdir "$DIST/wheels" 2>&1 \
+   | grep -iE "built|error|warn" || true)
+  # Hosts whose python3 lacks pip/build (Homebrew 3.14, PEP 668) fail the
+  # step above SILENTLY ("No module named build" matches none of the grep
+  # alternatives) — fall back to `uv build`, then hard-fail if the wheel
+  # still isn't there: without it the install scripts fall through to a
+  # plain PyPI install and 404 on the package (regression PR #48).
+  if ! ls "$DIST"/wheels/"${PKG//-/_}"-*.whl >/dev/null 2>&1; then
+    UV_FALLBACK="${UV_PATH:-$(command -v uv || true)}"
+    if [ -n "$UV_FALLBACK" ]; then
+      echo "    python3 -m build unavailable — using uv build fallback..."
+      "$UV_FALLBACK" build --wheel --out-dir "$DIST/wheels" "$IN_REPO_PKG" 2>&1 \
+        | grep -iE "success|error" || true
+    fi
+  fi
+  if ! ls "$DIST"/wheels/"${PKG//-/_}"-*.whl >/dev/null 2>&1; then
+    echo "ERROR: $PKG wheel missing from $DIST/wheels —" >&2
+    echo "       the online install would 404 on it. Aborting build." >&2
+    exit 1
+  fi
+done
+echo "    Wheels: $(ls "$DIST/wheels"/*.whl 2>/dev/null | xargs -n1 basename | tr '\n' ' ')"
 
 # ── 5. Create .env template ──────────────────────────────────
 cat > "$DIST/.env.example" << 'ENVEOF'
@@ -178,9 +183,10 @@ fi
 # Create virtual environment with uv
 uv venv .venv
 
-# Install dependencies. PyPI for everything except the vendored
-# robotframework-roboscopeheal wheel that ships in wheels/ — uv resolves
-# the local wheel via --find-links and the rest from the public index.
+# Install dependencies. PyPI for everything except the in-repo
+# robotframework-roboscopeheal and robotframework-roboscope (CLI) wheels
+# that ship in wheels/ — uv resolves those via --find-links and the rest
+# from the public index.
 if [ -d wheels ]; then
   uv pip install --python .venv/bin/python --find-links wheels -r requirements.txt
 else
@@ -294,131 +300,14 @@ echo "    RoboScope stopped."
 STOPEOF
 chmod +x "$DIST/stop-mac-and-linux.sh"
 
-# ── 8. Create Windows install script ─────────────────────────
-cat > "$DIST/install-windows.bat" << 'BATEOF'
-@echo off
-echo ==> Installing RoboScope...
-
-cd /d "%~dp0"
-
-:: Install uv if not available
-where uv >nul 2>&1
-if %errorlevel% neq 0 (
-    echo     Installing uv...
-    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-    set "PATH=%USERPROFILE%\.local\bin;%PATH%"
-)
-
-:: Create virtual environment with uv
-uv venv .venv
-
-:: Install dependencies. PyPI for everything except the vendored
-:: robotframework-roboscopeheal wheel that ships in wheels\ — uv resolves
-:: the local wheel via --find-links and the rest from the public index.
-:: Without --find-links the install 404s on roboscopeheal (not on PyPI).
-if exist wheels\ (
-    uv pip install --python .venv\Scripts\python.exe --find-links wheels -r requirements.txt
-) else (
-    uv pip install --python .venv\Scripts\python.exe -r requirements.txt
-)
-
-if not exist .env copy .env.example .env
-
-echo.
-echo ==> RoboScope installed successfully!
-echo     Start with: start-windows.bat
-BATEOF
-
-# ── 9. Create Windows start script ───────────────────────────
-cat > "$DIST/start-windows.bat" << 'BATEOF'
-@echo off
-cd /d "%~dp0"
-
-:: Load port + log format from .env if present
-set PORT=8145
-if exist .env (
-    for /f "usebackq tokens=1,2 delims==" %%a in (".env") do (
-        if "%%a"=="PORT" set PORT=%%b
-        if "%%a"=="LOG_FORMAT" set LOG_FORMAT=%%b
-        if "%%a"=="OPEN_BROWSER" set OPEN_BROWSER=%%b
-    )
-)
-
-:: Default to readable text logs for humans on Windows cmd / PowerShell.
-:: Override via .env (LOG_FORMAT=json) for log-shipper integrations.
-if not defined LOG_FORMAT set LOG_FORMAT=text
-
-:: Check if port is already in use
-netstat -ano | findstr ":%PORT% " | findstr "LISTENING" >nul 2>&1
-if %errorlevel%==0 (
-    echo Error: Port %PORT% is already in use.
-    echo.
-    echo Process using port %PORT%:
-    netstat -ano | findstr ":%PORT% " | findstr "LISTENING"
-    echo.
-    echo Options:
-    echo   1. Stop the other process:  stop-windows.bat
-    echo   2. Change the port in .env: PORT=9000
-    exit /b 1
-)
-
-if not exist .venv (
-    echo Error: Run install-windows.bat first.
-    exit /b 1
-)
-
-call .venv\Scripts\activate.bat
-
-echo ==> Starting RoboScope...
-echo     URL: http://localhost:%PORT%
-echo     API: http://localhost:%PORT%/api/v1/docs
-echo     Default login: admin@roboscope.local / admin123
-echo.
-
-python -m uvicorn src.main:app --host 0.0.0.0 --port %PORT% --no-use-colors
-BATEOF
-
-# ── 9b. Create Windows stop script ──────────────────────────
-cat > "$DIST/stop-windows.bat" << 'BATEOF'
-@echo off
-cd /d "%~dp0"
-
-:: Load port from .env if present
-set PORT=8145
-if exist .env (
-    for /f "usebackq tokens=1,2 delims==" %%a in (".env") do (
-        if "%%a"=="PORT" set PORT=%%b
-    )
-)
-
-echo ==> Stopping RoboScope on port %PORT%...
-
-set FOUND=0
-for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":%PORT% " ^| findstr "LISTENING"') do (
-    echo     Stopping PID %%p...
-    taskkill /PID %%p /F >nul 2>&1
-    set FOUND=1
-)
-
-if %FOUND%==0 (
-    echo     No process found on port %PORT%.
-) else (
-    echo     RoboScope stopped.
-)
-BATEOF
-
-# ── 9c. Normalise .bat files to CRLF ─────────────────────────
-# The heredocs above write LF line endings (this script runs on
-# Linux/macOS), but cmd.exe mis-parses LF-only batch files: it loses the
-# first token of each line, runs `::` comments as commands, and never
-# reaches `uv venv` — so the install silently produces no .venv. Windows
-# batch files MUST be CRLF. (The offline build's PowerShell Set-Content
-# already emits CRLF; only this bash-generated bundle needed the fix.)
-# awk is portable across GNU/BSD; `\r\n` in printf is honoured everywhere.
-echo "==> Normalising .bat files to CRLF (cmd.exe requirement)..."
+# ── 8. Copy the Windows scripts ──────────────────────────────
+# One source for both bundles: scripts/windows/. cmd.exe mis-parses batch files
+# with LF line endings: it loses the first token of each line, runs `::`
+# comments as commands, and never reaches `uv venv`, so the install silently
+# produces no .venv. They MUST be CRLF whatever this checkout has.
+echo "==> Copying the Windows scripts (CRLF, cmd.exe requirement)..."
 for bat in install-windows.bat start-windows.bat stop-windows.bat; do
-  f="$DIST/$bat"
-  awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "$f" > "$f.crlf" && mv "$f.crlf" "$f"
+  awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "$ROOT/scripts/windows/$bat" > "$DIST/$bat"
 done
 
 # ── 10. Create ZIP ───────────────────────────────────────────
@@ -433,5 +322,5 @@ echo "    Directory:    $DIST"
 echo ""
 echo "To deploy (requires internet access):"
 echo "  1. Extract roboscope.zip"
-echo "  2. Run install-mac-and-linux.sh (Linux/Mac) or install-windows.bat (Windows)"
-echo "  3. Run start-mac-and-linux.sh (Linux/Mac) or start-windows.bat (Windows)"
+echo "  2. Linux/Mac: run install-mac-and-linux.sh, then start-mac-and-linux.sh"
+echo "     Windows:   double-click start-windows.bat (it installs by itself)"

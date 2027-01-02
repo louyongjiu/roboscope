@@ -10,13 +10,17 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseBadge from '@/components/ui/BaseBadge.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
+import TargetMapDialog from '@/components/repos/TargetMapDialog.vue'
 import { formatTimeAgo } from '@/utils/formatDate'
 import { checkLibraries } from '@/api/explorer.api'
 import { buildDockerImage, installPackage } from '@/api/environments.api'
 import { validateBranch, type BranchValidation } from '@/api/repos.api'
-import type { LibraryCheckItem, LibraryCheckResponse, ProjectMember, User } from '@/types/domain.types'
+import type { LibraryCheckItem, LibraryCheckResponse, ProjectMember, Repository, User } from '@/types/domain.types'
 import type { RepoCreateRequest } from '@/types/api.types'
 import { getUsers } from '@/api/auth.api'
+import RepoHostingDialog from '@/components/repos/RepoHostingDialog.vue'
+
+const hostingRepo = ref<Repository | null>(null)
 
 const repos = useReposStore()
 const auth = useAuthStore()
@@ -54,6 +58,9 @@ const libCheckInstallingAll = ref(false)
 const libCheckRebuilding = ref(false)
 const settingUpDefaultEnv = ref(false)
 const showLibCheckEnvPrompt = ref(false)
+
+// Target map (#111): the repository whose map is open, else null
+const targetMapRepoId = ref<number | null>(null)
 
 // Member management state
 const showMembersDialog = ref(false)
@@ -701,11 +708,26 @@ async function removeMember(member: ProjectMember) {
             {{ t('repos.libraryCheck.title') }}
           </BaseButton>
           <BaseButton
+            variant="secondary" size="sm"
+            data-testid="target-map-open"
+            @click="targetMapRepoId = repo.id"
+          >
+            {{ t('repos.targetMap.button') }}
+          </BaseButton>
+          <BaseButton
             v-if="auth.hasMinRole('editor')"
             variant="secondary" size="sm"
             @click="openMembersDialog(repo.id, repo.name)"
           >
             {{ t('repos.members.title') }}
+          </BaseButton>
+          <BaseButton
+            v-if="auth.hasMinRole('editor') && repo.repo_type === 'git'"
+            variant="secondary" size="sm"
+            data-testid="repo-hosting"
+            @click="hostingRepo = repo"
+          >
+            {{ t('repos.hosting.button') }}
           </BaseButton>
           <span
             v-if="auth.hasMinRole('editor') && repo.repo_type === 'git'"
@@ -746,6 +768,14 @@ async function removeMember(member: ProjectMember) {
       </BaseButton>
     </div>
 
+    <RepoHostingDialog :repo="hostingRepo" @close="hostingRepo = null" />
+    <TargetMapDialog
+      v-if="targetMapRepoId !== null"
+      :model-value="true"
+      :repo-id="targetMapRepoId"
+      @update:model-value="targetMapRepoId = null"
+    />
+
     <!-- Add Dialog -->
     <BaseModal v-model="showAddDialog" :title="t('repos.addDialog.title')">
       <form @submit.prevent="addRepo">
@@ -782,7 +812,7 @@ async function removeMember(member: ProjectMember) {
             class="form-input"
             :placeholder="newRepo.repo_type === 'git'
               ? t('repos.addDialog.namePlaceholderGit')
-              : 'mein-projekt'"
+              : t('repos.addDialog.namePlaceholderLocal')"
             :required="newRepo.repo_type === 'local'"
           />
         </div>
@@ -792,7 +822,7 @@ async function removeMember(member: ProjectMember) {
         </div>
         <div v-if="newRepo.repo_type === 'local'" class="form-group">
           <label class="form-label">{{ t('repos.addDialog.localPath') }}</label>
-          <input v-model="newRepo.local_path" class="form-input" placeholder="/pfad/zum/ordner" required />
+          <input v-model="newRepo.local_path" class="form-input" :placeholder="t('repos.addDialog.pathPlaceholder')" required />
         </div>
         <div v-if="newRepo.repo_type === 'git'" class="form-group">
           <label class="form-label">{{ t('repos.addDialog.defaultBranch') }}</label>

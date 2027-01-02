@@ -85,10 +85,26 @@ CAPTURE_SCRIPT: str = r"""
     return null;
   }
 
+  // A password never leaves the page: the step names a variable instead. A field
+  // stays secret after a "show password" button turned it into a text field.
+  const secrets = new WeakSet();
+  function isSecret(el) {
+    if (!(el instanceof HTMLInputElement)) return false;
+    if (el.type === "password" || /(current|new)-password/.test(el.autocomplete || "")) secrets.add(el);
+    return secrets.has(el);
+  }
+  function typeStep(el) {
+    const step = { kind: "type", element: snapshot(el) };
+    if (isSecret(el)) step.secret = true;
+    else step.text = "value" in el ? el.value : (el.textContent || "").trim();
+    return step;
+  }
+
   function snapshot(el) {
     if (!el || !(el instanceof Element)) return null;
     const attrs = {};
     for (const a of el.attributes) attrs[a.name] = a.value;
+    if (isSecret(el)) delete attrs.value;  // some pages mirror what is typed
     const ancestors = [];
     let p = crossShadow(el), depth = 0;
     let crossedShadow = false;
@@ -144,6 +160,16 @@ CAPTURE_SCRIPT: str = r"""
     return ev.target;
   }
 
+  // Events of the recorder's own right-click menu are not steps of the test.
+  function isOwn(ev) {
+    const host = window.__roboscopeMenuHost;
+    return !!host && ev.composedPath().includes(host);
+  }
+  // What the menu (its own init script) needs from here.
+  Object.defineProperty(window, "__roboscopeRecorder", {
+    value: { send, snapshot, realTarget, isSecret },
+  });
+
   // ---- click / dblclick ---------------------------------------------------
   // RECORDER-1B: stash the click timestamp so the post-navigation
   // `maybeEmitNav("load")` in the *next* document can suppress its
@@ -151,10 +177,13 @@ CAPTURE_SCRIPT: str = r"""
   // would replay as Click → page navigates → Go To explicit re-nav,
   // wiping any state set by the click).
   const CLICK_NAV_KEY = "__roboscopeLastClickAt";
+  let acted = false;  // the user clicked or pressed Enter on this document
   function markClickForNavSuppress() {
+    acted = true;
     try { sessionStorage.setItem(CLICK_NAV_KEY, String(Date.now())); } catch (e) { /* noop */ }
   }
   document.addEventListener("click", (ev) => {
+    if (isOwn(ev) || ev.detail === 2) return;  // the second of a double click: see dblclick
     send({
       kind: "click",
       element: snapshot(realTarget(ev)),
@@ -166,40 +195,60 @@ CAPTURE_SCRIPT: str = r"""
   }, true);
 
   document.addEventListener("dblclick", (ev) => {
+    if (isOwn(ev)) return;
     send({ kind: "dblclick", element: snapshot(realTarget(ev)) });
   }, true);
 
   // ---- text input (commits on change, not every keystroke) ---------------
+  // Enter commits too: a page that empties the field on Enter (add to a list,
+  // chat, search) never fires `change`, and the typed text would be lost.
+  const TEXT_TYPES = ["text", "email", "password", "search", "tel", "url", "number"];
+  const typed = new WeakSet();    // has input that is not sent yet
+  const byEnter = new WeakSet();  // its last text was sent on Enter
+  const isTextInput = (el) => el instanceof HTMLInputElement && TEXT_TYPES.includes(el.type);
+  document.addEventListener("focusin", (ev) => { isSecret(realTarget(ev)); }, true);
+  document.addEventListener("input", (ev) => {
+    if (isOwn(ev)) return;
+    const el = realTarget(ev);
+    if (el) { typed.add(el); isSecret(el); }
+  }, true);
   document.addEventListener("change", (ev) => {
+    if (isOwn(ev)) return;
     const el = realTarget(ev);
     if (!el || !(el instanceof HTMLElement)) return;
     const isText =
-      (el instanceof HTMLInputElement &&
-        ["text", "email", "password", "search", "tel", "url", "number"].includes(el.type)) ||
+      isTextInput(el) ||
       el instanceof HTMLTextAreaElement ||
       el.isContentEditable;
     if (!isText) return;
-    send({
-      kind: "type",
-      element: snapshot(el),
-      text: truncate(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : el.textContent),
-    });
+    if (byEnter.has(el) && !typed.has(el)) return;
+    typed.delete(el);
+    byEnter.delete(el);
+    send(typeStep(el));
   }, true);
 
   // ---- Enter keypress — surface explicitly as a submit-y signal ---------
   document.addEventListener("keydown", (ev) => {
-    if (ev.key !== "Enter") return;
+    if (ev.key !== "Enter" || ev.isComposing || isOwn(ev)) return;
+    const el = realTarget(ev);
+    if (isTextInput(el) && typed.has(el)) {
+      typed.delete(el);
+      byEnter.add(el);
+      send(typeStep(el));
+    }
     send({
       kind: "press",
-      element: snapshot(realTarget(ev)),
+      element: snapshot(el),
       key: "Enter",
     });
+    markClickForNavSuppress();
   }, true);
 
   // ---- scroll (debounced; coarse page vs. container differentiation) ----
   let scrollTimer = null;
   let scrollTarget = null;
   document.addEventListener("scroll", (ev) => {
+    if (isOwn(ev)) return;
     scrollTarget = ev.target;
     if (scrollTimer) clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => {
@@ -252,7 +301,12 @@ CAPTURE_SCRIPT: str = r"""
       lastNavUrl = now;
       return;
     }
-    if (source === "load") {
+    if (source === "popstate" && !acted) {
+      // The page set its own start address (a hash router): loading it does so again.
+      lastNavUrl = now;
+      return;
+    }
+    if (source === "load" || source === "popstate") {
       // Suppress when the navigation is the consequence of a click that
       // we already recorded — the click implies the navigation, and a
       // Go To on top would re-navigate explicitly on replay (wiping
@@ -260,7 +314,7 @@ CAPTURE_SCRIPT: str = r"""
       try {
         const ts = parseInt(sessionStorage.getItem(CLICK_NAV_KEY) || "0", 10);
         if (ts && Date.now() - ts < CLICK_NAV_WINDOW_MS) {
-          sessionStorage.removeItem(CLICK_NAV_KEY);
+          if (source === "load") sessionStorage.removeItem(CLICK_NAV_KEY);
           lastNavUrl = now;
           return;
         }
@@ -280,17 +334,18 @@ CAPTURE_SCRIPT: str = r"""
   maybeEmitNav("load");
   setTimeout(() => maybeEmitNav("load"), NAV_DEBOUNCE_MS);
 
-  // SPA routing.
+  // SPA routing. pushState / replaceState are calls of the page itself, so the
+  // replayed step causes them again: remember the URL, record nothing.
   const origPush = history.pushState;
   const origReplace = history.replaceState;
   history.pushState = function (...args) {
     const rv = origPush.apply(this, args);
-    maybeEmitNav("pushState");
+    lastNavUrl = location.href;
     return rv;
   };
   history.replaceState = function (...args) {
     const rv = origReplace.apply(this, args);
-    maybeEmitNav("replaceState");
+    lastNavUrl = location.href;
     return rv;
   };
   window.addEventListener("popstate", () => maybeEmitNav("popstate"));

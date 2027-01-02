@@ -11,6 +11,8 @@ _KEYWORD_EMITTERS without breaking existing flows.
 from __future__ import annotations
 
 import logging
+import re
+from typing import Any
 
 from src.recording.selector_schema import (
     RecordedCommand,
@@ -39,6 +41,8 @@ _TARGETED_KEYWORDS = {
     "Should Be Equal",
     "Should Contain",
     "Type Text",
+    "Type Secret",
+    "Get Checkbox State",
 }
 
 # Keywords that do not target an element (no selector arg).
@@ -46,6 +50,7 @@ _GLOBAL_KEYWORDS = {
     "Go To",
     "Wait Until Network Is Idle",
     "Wait For Condition",
+    "Wait For Load State",
 }
 
 
@@ -205,10 +210,18 @@ def _iframe_locator_from_url(frame_url: str) -> str | None:
     return f'iframe[src*="{host}"]'
 
 
-def _render_arg(value: object) -> str:
+def _escape_page_token(s: str) -> str:
+    """A selector or address taken from the page: `${...}` in it is text, never a
+    variable (`${{ }}` would even run Python when the test runs)."""
+    return _escape_rf_token(re.sub(r"([$@&%])(?=\{)", r"\\\1", s))
+
+
+def _render_arg(value: object, key: str = "") -> str:
     """Render a keyword argument for a Robot line."""
     if isinstance(value, str):
-        return _escape_rf_token(value)
+        if key in ("text", "expected", "keys"):  # as the user typed it
+            return _desktop_cell(value, text=bool(re.match(r"\w+=", value)))
+        return _escape_page_token(value)
     if isinstance(value, bool):
         return "${TRUE}" if value else "${FALSE}"
     if value is None:
@@ -218,7 +231,9 @@ def _render_arg(value: object) -> str:
 
 def _emit_command(cmd: RecordedCommand) -> str:
     """Return one indented line of Robot syntax."""
-    parts: list[str] = [cmd.keyword]
+    # Browser library has no `Double Click` keyword.
+    double = cmd.keyword == "Double Click"
+    parts: list[str] = ["Click With Options" if double else cmd.keyword]
 
     selector_needed = cmd.keyword in _TARGETED_KEYWORDS
     if selector_needed:
@@ -286,12 +301,15 @@ def _emit_command(cmd: RecordedCommand) -> str:
                 # be parsed as a comment by Robot Framework. The escape
                 # `\#login-form` is consumed by RF's lexer before the
                 # value reaches Browser library.
-                parts.append(_escape_rf_token(inner))
+                parts.append(_escape_page_token(inner))
+        if cmd.keyword == "Take Screenshot":
+            parts[-1] = f"selector={parts[-1]}"  # its first argument is the file name
 
     # Ordered args by convention: `url` first for navigation, `text` for
     # type/assert, `state` for wait, generic `value` last.
     ordered = (
         "url",
+        "operator",
         "text",
         "value",
         "key",
@@ -302,12 +320,15 @@ def _emit_command(cmd: RecordedCommand) -> str:
     )
     for key in ordered:
         if key in cmd.args:
-            parts.append(_render_arg(cmd.args[key]))
+            parts.append(_render_arg(cmd.args[key], key))
 
     # Any remaining args (extensibility for stretch keywords).
     for key, val in cmd.args.items():
         if key not in ordered and key != "wait_until":
-            parts.append(_render_arg(val))
+            parts.append(_render_arg(val, key))
+
+    if double:
+        parts.append("clickCount=2")
 
     # M2: every `Go To` (not just the synthesised initial `New Page`) gets
     # wait_until=domcontentloaded. RF Browser's `Go To` defaults to
@@ -327,116 +348,128 @@ def _emit_command(cmd: RecordedCommand) -> str:
     # reorder / delete / insert in the visual editor. Skip when the
     # command has no candidates AND no id-bearing payload to map to —
     # the warning line above is its own comment.
-    line = "    " + "    ".join(parts)
+    line = re.sub(r"[\r\n]+", " ", "    " + "    ".join(parts))
     if cmd.id and not (selector_needed and not cmd.selector_candidates):
         line += f"    # rbs:{cmd.id}"
     return line
 
 
+def _opens_double_click(commands: list[RecordedCommand], i: int) -> bool:
+    """The first click of a double click is recorded before anyone knows of the second."""
+    if commands[i].keyword != "Click" or i + 1 >= len(commands):
+        return False
+    after = commands[i + 1]
+    return (
+        after.keyword == "Double Click"
+        and after.frame_url == commands[i].frame_url
+        and bool(after.selector_candidates)
+        and after.selector_candidates[:1] == commands[i].selector_candidates[:1]
+    )
+
+
+DESKTOP_LIBRARY = "PlatynUI.BareMetal"
+
+
 def _library_for_transport(transport: str) -> str:
     """Pick the Robot library import line for a given recording transport."""
     if transport in ("desktop_windows", "desktop_macos"):
-        return "RPA.Windows"
+        return DESKTOP_LIBRARY
     # web_playwright, chrome_extension, default → Browser library.
     return "Browser"
 
 
-# Desktop keywords mapped from AR-8 captured events. Shared with the
-# web set for anything that overlaps (Click, Type Text, Double Click).
-_DESKTOP_TARGETED_KEYWORDS = {
-    "Click",
-    "Double Click",
-    "Type Text",
-    "Select From Combobox",
-    "Select From Menu",
-    "Control Window",
-    "Take Screenshot",
-}
+_APPLICATION = re.compile(r'\(?(/app:Application\[@Name="(?:[^"]|"")*"\])')
+
+# Desktop steps that cannot run without an element. Typing can: it goes to
+# whatever has the focus.
+_DESKTOP_TARGETED_KEYWORDS = {"Pointer Click", "Pointer Multi Click", "Pointer Scroll"}
 
 
-def _render_desktop_selector(cand: SelectorCandidate) -> str:
-    """RPA.Windows locator syntax is `strategy:value` with the strategy
-    aliases `id`, `name`, `class`, `xpath`.
-    """
-    if cand.strategy == "automation_id":
-        return f"id:{cand.value}"
-    if cand.strategy == "uia_name":
-        return f"name:{cand.value}"
-    if cand.strategy == "uia_class_name":
-        return f"class:{cand.value}"
-    if cand.strategy == "xpath":
-        return f"xpath:{cand.value}"
-    # Unexpected strategy for desktop — emit verbatim.
-    return cand.value
+def _desktop_cell(value: Any, text: bool = False) -> str:
+    """One cell that Robot Framework reads back as exactly `value`. `text`: free text the
+    user typed, whose `name=` must not read as a named argument."""
+    out = str(value).replace("\\", "\\\\")
+    out = re.sub(r"([$@&%])(?=\{)", r"\\\1", out)
+    out = out.replace("\n", "\\n").replace("\t", "\\t")
+    if text:
+        out = out.replace("=", "\\=")
+    if out.startswith("#"):
+        out = "\\" + out
+    return re.sub(r"^ | $|(?<= ) ", "${SPACE}", out) or "${EMPTY}"
 
 
 def _emit_desktop_command(cmd: RecordedCommand) -> str:
-    parts: list[str] = [cmd.keyword]
+    """One step with the keywords of PlatynUI.BareMetal (and Process for the start).
+    The selectors are complete XPath expressions already (`desktop_selector_synthesis`)."""
+    if cmd.keyword == "Start Process":
+        parts = [cmd.keyword, *(_desktop_cell(p) for p in cmd.args.get("program") or [])]
+        return "    " + "    ".join(parts) + (f"    # rbs:{cmd.id}" if cmd.id else "")
 
-    targeted = cmd.keyword in _DESKTOP_TARGETED_KEYWORDS
-    if targeted:
-        active = (
-            cmd.selector_candidates[cmd.active_candidate_index] if cmd.selector_candidates else None
+    active = (
+        cmd.selector_candidates[cmd.active_candidate_index] if cmd.selector_candidates else None
+    )
+    if active is None and cmd.keyword in _DESKTOP_TARGETED_KEYWORDS:
+        # A pure comment, as in the web _emit_command: a call without its
+        # element would click wherever the mouse happens to be.
+        _logger.warning(
+            "emit (desktop): targeted keyword %r has no selector "
+            "candidate (cmd.id=%s, index=%d) — emitting as a "
+            "comment so replay does not act on a wrong element",
+            cmd.keyword,
+            cmd.id or "<none>",
+            cmd.index,
         )
-        if active is None:
-            # Same fix as the web _emit_command: emit the entire
-            # line as a pure RF comment instead of `<Keyword> # …`,
-            # otherwise RPA.Windows would receive a zero-arg call
-            # and crash at replay. Diagnostic still goes through
-            # the recorder log stream at WARNING.
-            _logger.warning(
-                "emit (desktop): targeted keyword %r has no selector "
-                "candidate (cmd.id=%s, index=%d) — emitting as a "
-                "comment so replay doesn't crash on a zero-arg call",
-                cmd.keyword,
-                cmd.id or "<none>",
-                cmd.index,
-            )
-            return (
-                f"    # RBSCOPE: dropped {cmd.keyword} — no selector "
-                f"captured (cmd.id={cmd.id or '<none>'})"
-            )
-        else:
-            # Same override contract as web: a user-supplied verbatim
-            # form bypasses the strategy-prefix logic and lands in
-            # the emit as-is. Desktop has no iframe-chain wrapping
-            # to skip — the prefix mapping (`name:`, `id:`, `class:`,
-            # `xpath:`) is what would otherwise be applied.
-            if active.effective_override is not None and active.effective_override.strip():
-                parts.append(active.effective_override)
-            else:
-                parts.append(_render_desktop_selector(active))
-
-    ordered = ("text", "value", "key")
-    for key in ordered:
-        if key in cmd.args:
-            parts.append(_render_arg(cmd.args[key]))
+        return (
+            f"    # RBSCOPE: dropped {cmd.keyword} — no selector "
+            f"captured (cmd.id={cmd.id or '<none>'})"
+        )
+    parts = [cmd.keyword]
+    if active is None:
+        parts.append("${None}")
+    elif active.effective_override is not None and active.effective_override.strip():
+        parts.append(active.effective_override)
+    else:
+        parts.append(_desktop_cell(active.value))
     for key, val in cmd.args.items():
-        if key not in ordered:
-            parts.append(_render_arg(val))
+        if key != "text":
+            parts.append(f"{key}={_desktop_cell(val)}")
+        elif re.fullmatch(r"%\{\w+\}", str(val)):
+            parts.append(str(val))  # a recorded password: the variable that holds it
+        else:
+            parts.append(_desktop_cell(val, text=True))
 
-    # RECORDER-IDMAP — desktop transport gets the same trailing
-    # `# rbs:<id>` comment as web so reorder / insert / delete in
-    # the visual editor preserves the link from a Robot step to its
-    # sidecar candidate group. The selector-missing path early-
-    # returns above with the id baked into the comment, so by the
-    # time we reach this point the line is always a real keyword.
+    # RECORDER-IDMAP — the trailing `# rbs:<id>` links the step to its
+    # sidecar candidates, as for web.
     line = "    " + "    ".join(parts)
     if cmd.id:
         line += f"    # rbs:{cmd.id}"
     return line
 
 
+def _desktop_steps(commands: list[RecordedCommand]) -> list[str]:
+    lines: list[str] = []
+    raised = False  # PlatynUI has brought the application's window to the front
+    for cmd in commands:
+        if cmd.selector_candidates and not raised:
+            app = _APPLICATION.match(cmd.selector_candidates[0].value)
+            if cmd.args.get("activate") is False and app:
+                # The first step is in a menu, which must not raise the window itself.
+                lines.append(f"    Activate Window    ({_desktop_cell(app[1])}/Window)[1]")
+            raised = True
+        lines.append(_emit_desktop_command(cmd))
+    return lines
+
+
 def emit_robot(flow: RecordedFlow) -> str:
     """Serialise a RecordedFlow to `.robot` source.
 
-    Web flows use Browser library syntax; desktop flows use RPA.Windows
-    locator syntax. Selected by `flow.transport`.
+    Web flows use Browser library syntax; desktop flows use PlatynUI's
+    keywords and XPath. Selected by `flow.transport`.
 
     Output shape:
 
         *** Settings ***
-        Library           Browser            # or RPA.Windows for desktop
+        Library           Browser            # or PlatynUI.BareMetal
 
         *** Test Cases ***
         <name or fallback>
@@ -449,13 +482,16 @@ def emit_robot(flow: RecordedFlow) -> str:
     test_name = test_name.replace("\n", " ").strip() or f"Recording {flow.session_id}"
 
     library = _library_for_transport(flow.transport)
-    is_desktop = library == "RPA.Windows"
+    is_desktop = library == DESKTOP_LIBRARY
 
     lines: list[str] = [
         "*** Settings ***",
         f"Library           {library}",
         "",
     ]
+    starts = is_desktop and any(c.keyword == "Start Process" for c in flow.commands)
+    if starts:
+        lines.insert(2, "Library           Process")
 
     # Web flows reference `${HEADLESS}` in their bootstrap (`New Browser
     # chromium    headless=${HEADLESS}`) so the user can flip head /
@@ -479,12 +515,14 @@ def emit_robot(flow: RecordedFlow) -> str:
             test_name,
         ]
     )
+    if starts:
+        # Windows has no gentle end for it: without `kill` Robot Framework waits 30 seconds.
+        lines.append("    [Teardown]    Terminate All Processes    kill=True")
 
     if not flow.commands:
         lines.append("    No Operation")
     elif is_desktop:
-        for cmd in flow.commands:
-            lines.append(_emit_desktop_command(cmd))
+        lines.extend(_desktop_steps(flow.commands))
     else:
         # Web flows need an explicit Browser-library bootstrap before
         # any Click / Go To can run. We synthesise it from the FIRST
@@ -510,9 +548,11 @@ def emit_robot(flow: RecordedFlow) -> str:
         # exceeds the Browser-library 10s timeout even when the page is
         # visually loaded and interactive. `domcontentloaded` is enough
         # for any subsequent Click / Type Text to find its target.
-        lines.append(f"    New Page    {initial_url}    wait_until=domcontentloaded")
+        lines.append(
+            f"    New Page    {_escape_page_token(initial_url)}    wait_until=domcontentloaded"
+        )
         for i, cmd in enumerate(flow.commands):
-            if i == first_goto_idx:
+            if i == first_goto_idx or _opens_double_click(flow.commands, i):
                 continue
             lines.append(_emit_command(cmd))
 

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 import src.auth.models  # noqa: F401
 import src.execution.models  # noqa: F401
 import src.repos.models  # noqa: F401
+from src.assistant.operations import finishes
 from src.database import get_sync_session
 from src.execution.models import ExecutionRun
 from src.reports.models import Report, TestResult
@@ -402,7 +403,7 @@ def _parse_source_tests(base_path: str) -> list[dict]:
         if any(part in _IGNORE_DIRS for part in robot_file.parts):
             continue
 
-        rel_path = str(robot_file.relative_to(base))
+        rel_path = robot_file.relative_to(base).as_posix()
         suite_name = robot_file.stem
 
         try:
@@ -509,7 +510,7 @@ def _parse_source_libraries(base_path: str) -> list[dict]:
         if any(part in _IGNORE_DIRS for part in file_path.parts):
             continue
 
-        rel_path = str(file_path.relative_to(base))
+        rel_path = file_path.relative_to(base).as_posix()
 
         try:
             content = file_path.read_text(encoding="utf-8", errors="replace")
@@ -1147,6 +1148,7 @@ def compute_suite_duration_treemap(
 # --- Orchestrator ---
 
 
+@finishes("analysis")  # waiting conversations go on (#100)
 def run_analysis(analysis_id: int) -> None:
     """Run analysis computation in background thread."""
     with get_sync_session() as session:

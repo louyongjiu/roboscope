@@ -17,6 +17,7 @@ $UV_ARCHIVE = "uv-x86_64-pc-windows-msvc.zip"
 $UV_BIN_NAME = "uv-windows.exe"
 $WHEEL_PLATFORM = "win_amd64"
 $ZIP_NAME = "roboscope_offline_windows.zip"
+$PYTHON_VERSION = "3.12"  # bundled; scripts\windows\install-windows.bat expects the same
 
 $ROOT = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $DIST = Join-Path $ROOT "dist\roboscope-offline-windows"
@@ -76,6 +77,9 @@ if (Test-Path $migrationsDir) {
     }
 }
 
+# Leftovers of a local checkout
+Get-ChildItem $DIST -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
+
 # Copy README
 Copy-Item -Force (Join-Path $ROOT "scripts\dist-README.md") (Join-Path $DIST "README.md")
 Write-Host "    README: $DIST\README.md"
@@ -85,22 +89,33 @@ Write-Host "==> Downloading uv binary for windows..."
 $uvBinDir = Join-Path $DIST "uv-bin"
 New-Item -ItemType Directory -Force -Path $uvBinDir | Out-Null
 
-try {
-    $uvZipPath = Join-Path $uvBinDir $UV_ARCHIVE
-    Invoke-WebRequest -Uri "$UV_BASE/$UV_ARCHIVE" -OutFile $uvZipPath -UseBasicParsing
-    Expand-Archive -Path $uvZipPath -DestinationPath $uvBinDir -Force
-    # The archive extracts to a subdirectory; find uv.exe and move it
-    $uvExe = Get-ChildItem -Path $uvBinDir -Recurse -Filter "uv.exe" | Select-Object -First 1
-    if ($uvExe) {
-        Move-Item -Force $uvExe.FullName (Join-Path $uvBinDir $UV_BIN_NAME)
-    }
-    # Clean up archive and extracted subdirectory
-    Remove-Item -Force $uvZipPath -ErrorAction SilentlyContinue
-    Get-ChildItem -Path $uvBinDir -Directory | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-    Write-Host "    uv binary: $UV_BIN_NAME"
-} catch {
-    Write-Host "    WARN: failed to download uv binary for windows: $_"
-}
+$uvZipPath = Join-Path $uvBinDir $UV_ARCHIVE
+$ProgressPreference = "SilentlyContinue"  # the progress bar makes PowerShell 5.1 downloads very slow
+Invoke-WebRequest -Uri "$UV_BASE/$UV_ARCHIVE" -OutFile $uvZipPath -UseBasicParsing
+Expand-Archive -Path $uvZipPath -DestinationPath $uvBinDir -Force
+$UV = Join-Path $uvBinDir $UV_BIN_NAME
+Move-Item -Force (Get-ChildItem -Path $uvBinDir -Recurse -Filter "uv.exe" | Select-Object -First 1).FullName $UV
+Get-ChildItem -Path $uvBinDir -Exclude $UV_BIN_NAME | Remove-Item -Recurse -Force
+Write-Host "    uv binary: $UV_BIN_NAME"
+
+# ── 3c. Bundle Python ────────────────────────────────────────
+# Users need no Python of their own, neither for the app nor for the test environments
+# (start-windows.bat points uv at this folder). Kept in uv's own folder layout.
+Write-Host "==> Bundling Python $PYTHON_VERSION..."
+$pythonDir = Join-Path $DIST "python"
+$oldEAP = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+$env:UV_PYTHON_INSTALL_REGISTRY = "0"
+& $UV python install $PYTHON_VERSION --managed-python --no-bin --install-dir $pythonDir 2>&1 | ForEach-Object { "    $_" }
+$pythonExit = $LASTEXITCODE
+$ErrorActionPreference = $oldEAP
+if ($pythonExit -ne 0) { throw "Python $PYTHON_VERSION could not be bundled" }
+# uv's link python\cpython-3.12-... to the full version: Compress-Archive would store a second copy.
+Get-ChildItem $pythonDir -Force -Directory |
+    Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } |
+    ForEach-Object { [IO.Directory]::Delete($_.FullName) }
+Get-ChildItem $pythonDir -Force | Where-Object { $_.Name -like ".*" } | Remove-Item -Recurse -Force
+if (@(Get-ChildItem $pythonDir -Directory).Count -ne 1) { throw "expected exactly one Python in $pythonDir" }
 
 # ── 4. Download Python wheels for offline install ─────────────
 Write-Host "==> Downloading Python wheels for windows ($WHEEL_PLATFORM)..."
@@ -144,6 +159,15 @@ try {
     python $pyScript | Out-File -FilePath $depsFile -Encoding UTF8
 } finally {
     Pop-Location
+}
+# The CLI distribution's own dependencies (ADR-0004): its requirement line is
+# stripped from the download pass below, so download its pins explicitly.
+$cliDepsFile = Join-Path $env:TEMP "roboscope-cli-deps-$([guid]::NewGuid().ToString('N').Substring(0,8)).txt"
+Push-Location (Join-Path $ROOT "cli")
+try {
+    python $pyScript | Out-File -FilePath $cliDepsFile -Encoding UTF8
+} finally {
+    Pop-Location
     Remove-Item -Force $pyScript -ErrorAction SilentlyContinue
 }
 
@@ -159,28 +183,28 @@ $reqFile = Join-Path $env:TEMP "roboscope-reqs-$([guid]::NewGuid().ToString('N')
 # 2026-06-01: "No matching distribution found for fastapi>=0.115.0").
 # Strip the line for the download pass; the build produces the vendored
 # wheel from source below so the offline install still resolves it via
-# --find-links.
+# --find-links. The prefix also matches the in-repo CLI distribution
+# `robotframework-roboscope` (ADR-0004), built the same way.
 $pipDlReqFile = Join-Path $env:TEMP "roboscope-reqs-pipdl-$([guid]::NewGuid().ToString('N').Substring(0,8)).txt"
-(Get-Content $reqFile) | Where-Object { $_ -notmatch '^robotframework-roboscopeheal' } | Set-Content -Path $pipDlReqFile -Encoding UTF8
+@((Get-Content $reqFile) | Where-Object { $_ -notmatch '^robotframework-roboscope(heal)?([<>=~!; ]|$)' }) + @(Get-Content $cliDepsFile) | Set-Content -Path $pipDlReqFile -Encoding UTF8
 
 # pip writes warnings/progress to stderr; temporarily allow non-terminating errors
 $oldEAP = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 
-# Download platform-specific binary wheels for multiple Python versions
-foreach ($pyver in @("3.10", "3.11", "3.12", "3.13", "3.14")) {
-    $abi = "cp$($pyver -replace '\.','')"
-    Write-Host "    Downloading wheels for $WHEEL_PLATFORM (Python $pyver)..."
-    python -m pip download `
-        -r $pipDlReqFile `
-        -d $wheelsDir `
-        --platform $WHEEL_PLATFORM `
-        --python-version $pyver `
-        --implementation cp `
-        --abi $abi `
-        --only-binary :all: `
-        2>&1 | Select-String -Pattern "error|saved" -CaseSensitive:$false | ForEach-Object { $_.Line }
-}
+# Wheels for the bundled Python only: nothing else ever installs them.
+$abi = "cp$($PYTHON_VERSION -replace '\.','')"
+Write-Host "    Downloading wheels for $WHEEL_PLATFORM (Python $PYTHON_VERSION)..."
+python -m pip download `
+    -r $pipDlReqFile `
+    -d $wheelsDir `
+    --platform $WHEEL_PLATFORM `
+    --python-version $PYTHON_VERSION `
+    --implementation cp `
+    --abi $abi `
+    --abi abi3 `
+    --only-binary :all: `
+    2>&1 | Select-String -Pattern "error|saved" -CaseSensitive:$false | ForEach-Object { $_.Line }
 
 # Download for host platform — this is the critical step!
 # Running natively on Windows, pip correctly resolves sys_platform=='win32'
@@ -197,11 +221,13 @@ foreach ($pkg in @("tomli>=2.0.0", "exceptiongroup>=1.0.0", "typing_extensions>=
 # Story HEAL-VENDORED — build the vendored robotframework-roboscopeheal
 # wheel from source and drop it next to the pip-downloaded wheels so the
 # offline `pip install --no-index --find-links=wheels` step resolves it.
-# Mirrors the bash script's RFHEAL_VENDOR block.
+# Mirrors the bash script's in-repo wheel loop. The CLI distribution
+# `robotframework-roboscope` (cli/, ADR-0004) is built the same way; unlike
+# the heal library it has no fallback, so a missing wheel aborts the build.
+python -m pip install --quiet --upgrade build 2>&1 | Out-Null
 $rfhealVendor = Join-Path $ROOT "backend\vendor\robotframework-roboscopeheal"
 if (Test-Path $rfhealVendor) {
     Write-Host "    Building robotframework-roboscopeheal wheel from vendor..."
-    python -m pip install --quiet --upgrade build 2>&1 | Out-Null
     Push-Location $rfhealVendor
     try {
         python -m build --wheel --outdir $wheelsDir 2>&1 | Select-String -Pattern "built|error|warn" -CaseSensitive:$false | ForEach-Object { $_.Line }
@@ -211,12 +237,22 @@ if (Test-Path $rfhealVendor) {
 } else {
     Write-Warning "$rfhealVendor missing -- heal library won't be in this Windows bundle."
 }
+Write-Host "    Building robotframework-roboscope (CLI) wheel from cli/..."
+Push-Location (Join-Path $ROOT "cli")
+try {
+    python -m build --wheel --outdir $wheelsDir 2>&1 | Select-String -Pattern "built|error|warn" -CaseSensitive:$false | ForEach-Object { $_.Line }
+} finally {
+    Pop-Location
+}
+if (-not (Get-ChildItem -Path $wheelsDir -Filter "robotframework_roboscope-*.whl")) {
+    throw "robotframework-roboscope wheel missing from $wheelsDir -- the offline install (--no-index) would fail."
+}
 
 $ErrorActionPreference = $oldEAP
 
 # Save requirements for install scripts
 Copy-Item -Force $reqFile (Join-Path $DIST "requirements.txt")
-Remove-Item -Force $depsFile, $reqFile, $pipDlReqFile -ErrorAction SilentlyContinue
+Remove-Item -Force $depsFile, $cliDepsFile, $reqFile, $pipDlReqFile -ErrorAction SilentlyContinue
 
 $wheelCount = (Get-ChildItem -Path $wheelsDir -Filter "*.whl").Count
 Write-Host "    Wheels: $wheelCount packages"
@@ -226,26 +262,27 @@ Write-Host "    Wheels: $wheelCount packages"
 # RoboScope Configuration
 # Copy this to .env and adjust as needed.
 
-# Database (SQLite default — no setup required)
+# Database (SQLite default, no setup required)
 DATABASE_URL=sqlite:///./roboscope.db
 
 # Secret key for JWT tokens (change in production!)
 SECRET_KEY=CHANGE-ME-IN-PRODUCTION
 
-# Server
-HOST=0.0.0.0
+# Server. 127.0.0.1: reachable from this computer only (no firewall question).
+# 0.0.0.0: reachable from the network, for a team server.
+HOST=127.0.0.1
 PORT=8145
 DEBUG=false
 
 # Logging
 LOG_LEVEL=INFO
-# LOG_FORMAT — ``text`` (default for standalone start) for human-readable
-# console logs, or ``json`` for log shippers / Docker / CI.
+# LOG_FORMAT: text (default for standalone start) for human-readable
+# console logs, or json for log shippers / Docker / CI.
 LOG_FORMAT=text
 
-# Auto-open the app in your default browser after startup. Default OFF
-# (commented) so headless installs don't surprise you. Set to 1 to enable.
-# OPEN_BROWSER=1
+# Open the app in the default browser after startup: 1 = always, 0 = never.
+# Unset: only when start-windows.bat was double-clicked.
+# OPEN_BROWSER=0
 
 # Corporate network with a self-signed / MITM certificate authority?
 # Preferred: SSL_CERT_FILE / NODE_EXTRA_CA_CERTS / GIT_SSL_CAINFO = your CA bundle.
@@ -253,107 +290,18 @@ LOG_FORMAT=text
 # (uv, npm/Playwright, git, PyPI, AI providers, webhooks, SSO, Docker builds).
 # INSECURE_TLS=true
 
-# Directories (defaults shown — adjust if needed)
+# Directories (defaults shown, adjust if needed)
 # WORKSPACE_DIR=~/.roboscope/workspace
 # REPORTS_DIR=~/.roboscope/reports
 # VENVS_DIR=~/.roboscope/venvs
 "@ | Set-Content -Path (Join-Path $DIST ".env.example") -Encoding UTF8
 
-# ── 6. Create Windows install/start/stop scripts ─────────────
-@"
-@echo off
-echo ==> Installing RoboScope...
-
-cd /d "%~dp0"
-
-:: Create virtual environment with uv
-uv-bin\uv-windows.exe venv .venv
-
-:: Install dependencies offline
-uv-bin\uv-windows.exe pip install --python .venv\Scripts\python.exe --no-index --find-links=wheels -r requirements.txt
-
-if not exist .env copy .env.example .env
-
-echo.
-echo ==> RoboScope installed successfully!
-echo     Start with: start-windows.bat
-"@ | Set-Content -Path (Join-Path $DIST "install-windows.bat") -Encoding ASCII
-
-@"
-@echo off
-cd /d "%~dp0"
-
-:: Load port + log format from .env if present
-set PORT=8145
-if exist .env (
-    for /f "usebackq tokens=1,2 delims==" %%a in (".env") do (
-        if "%%a"=="PORT" set PORT=%%b
-        if "%%a"=="LOG_FORMAT" set LOG_FORMAT=%%b
-        if "%%a"=="OPEN_BROWSER" set OPEN_BROWSER=%%b
-    )
-)
-
-:: Default to readable text logs for humans on Windows cmd / PowerShell.
-:: Override via .env (LOG_FORMAT=json) for log-shipper integrations.
-if not defined LOG_FORMAT set LOG_FORMAT=text
-
-:: Check if port is already in use
-netstat -ano | findstr ":%PORT% " | findstr "LISTENING" >nul 2>&1
-if %errorlevel%==0 (
-    echo Error: Port %PORT% is already in use.
-    echo.
-    echo Process using port %PORT%:
-    netstat -ano | findstr ":%PORT% " | findstr "LISTENING"
-    echo.
-    echo Options:
-    echo   1. Stop the other process:  stop-windows.bat
-    echo   2. Change the port in .env: PORT=9000
-    exit /b 1
-)
-
-if not exist .venv (
-    echo Error: Run install-windows.bat first.
-    exit /b 1
-)
-
-call .venv\Scripts\activate.bat
-
-echo ==> Starting RoboScope...
-echo     URL: http://localhost:%PORT%
-echo     API: http://localhost:%PORT%/api/v1/docs
-echo     Default login: admin@roboscope.local / admin123
-echo.
-
-python -m uvicorn src.main:app --host 0.0.0.0 --port %PORT% --no-use-colors
-"@ | Set-Content -Path (Join-Path $DIST "start-windows.bat") -Encoding ASCII
-
-@"
-@echo off
-cd /d "%~dp0"
-
-:: Load port from .env if present
-set PORT=8145
-if exist .env (
-    for /f "usebackq tokens=1,2 delims==" %%a in (".env") do (
-        if "%%a"=="PORT" set PORT=%%b
-    )
-)
-
-echo ==> Stopping RoboScope on port %PORT%...
-
-set FOUND=0
-for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":%PORT% " ^| findstr "LISTENING"') do (
-    echo     Stopping PID %%p...
-    taskkill /PID %%p /F >nul 2>&1
-    set FOUND=1
-)
-
-if %FOUND%==0 (
-    echo     No process found on port %PORT%.
-) else (
-    echo     RoboScope stopped.
-)
-"@ | Set-Content -Path (Join-Path $DIST "stop-windows.bat") -Encoding ASCII
+# ── 6. Copy the Windows install/start/stop scripts ───────────
+# One source for both bundles: scripts/windows/. Always CRLF: cmd.exe misreads LF files.
+foreach ($bat in @("install-windows.bat", "start-windows.bat", "stop-windows.bat")) {
+    $text = [IO.File]::ReadAllText((Join-Path $ROOT "scripts\windows\$bat"))
+    [IO.File]::WriteAllText((Join-Path $DIST $bat), ($text -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
+}
 
 # ── 7. Create ZIP ─────────────────────────────────────────────
 Write-Host ""
@@ -369,5 +317,4 @@ Write-Host "    Directory:    $DIST"
 Write-Host ""
 Write-Host "To deploy on Windows:"
 Write-Host "  1. Extract $ZIP_NAME"
-Write-Host "  2. Run install-windows.bat"
-Write-Host "  3. Run start-windows.bat"
+Write-Host "  2. Double-click start-windows.bat (it installs by itself on the first start)"

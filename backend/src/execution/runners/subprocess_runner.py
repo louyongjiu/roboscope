@@ -11,6 +11,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from roboscope.run_resolver import build_robot_argv, resolve_run_spec
+
 from src.environments.venv_utils import (
     create_venv_cmd,
     get_python_path,
@@ -18,8 +20,11 @@ from src.environments.venv_utils import (
     is_managed_venv,
     pip_install_cmd,
 )
-from src.execution.resolver import build_robot_argv, resolve_run_spec
 from src.execution.runners.base import AbstractRunner, RunResult
+
+# ponytail: defence in depth only, a run executes code on this host and can read what
+# the server reads; a workspace run gets the allow-list (`sessions.server_env`).
+_CREDENTIALS = {"SECRET_KEY", "DATABASE_URL"}
 
 
 class SubprocessRunner(AbstractRunner):
@@ -30,6 +35,9 @@ class SubprocessRunner(AbstractRunner):
         self.extra_env = extra_env or {}
         self._process: subprocess.Popen | None = None
         self._cancelled = False
+        # A run of the assistant's workspace (#114): guarded with or without a map,
+        # and RoboScope's own settings (SECRET_KEY, DATABASE_URL, ...) kept out.
+        self.workspace = False
 
     def prepare(self, repo_path: str, target_path: str, env_config: dict | None = None) -> None:
         """Prepare virtualenv if specified."""
@@ -106,7 +114,13 @@ class SubprocessRunner(AbstractRunner):
         )
 
         # Prepare environment
-        env = os.environ.copy()
+        # An ordinary run keeps the server's environment (teams rely on it) but never
+        # RoboScope's signing key or database address.
+        env = {k: v for k, v in os.environ.items() if k.upper() not in _CREDENTIALS}
+        if self.workspace:
+            from src.assistant.sessions import server_env  # what a session's engine gets
+
+            env = server_env()
         # Environment variables (readable as %{NAME}); applied before the venv
         # lines so PATH/VIRTUAL_ENV always win.
         env.update(self.extra_env)
@@ -149,6 +163,7 @@ class SubprocessRunner(AbstractRunner):
                 cwd=repo_path,
                 env=env,
                 text=True,
+                errors="replace",  # an undecodable byte must not end the reader thread
                 bufsize=1,
                 preexec_fn=preexec,
             )
@@ -311,7 +326,7 @@ class SubprocessRunner(AbstractRunner):
     ) -> list[str]:
         """Build the robot command line.
 
-        Delegates to the shared :mod:`src.execution.resolver` builder (Story
+        Delegates to the shared :mod:`roboscope.run_resolver` builder (Story
         EXEC.1) so the argument sequence and validation live in exactly one
         place, shared with the Docker runner. The only subprocess-specific
         inputs are the Python executable and the (host) output directory.
@@ -330,5 +345,7 @@ class SubprocessRunner(AbstractRunner):
             python_paths=python_paths,
             variable_files=variable_files,
             repo_root=repo_path,
+            # #106: a run directory with a target map gets the harness's whole-run guard.
+            guarded=self.workspace or (Path(repo_path) / "targets.toml").is_file(),
         )
         return build_robot_argv(spec, python=python, output_dir=output_dir)

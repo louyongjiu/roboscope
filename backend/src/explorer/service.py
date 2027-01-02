@@ -47,7 +47,7 @@ def build_tree(base_path: str, relative_path: str = "") -> TreeNode:
         if item.name.startswith(".") and item.is_dir():
             continue
 
-        rel = str(item.relative_to(Path(base_path)))
+        rel = item.relative_to(Path(base_path)).as_posix()
 
         if item.is_dir():
             child = build_tree(base_path, rel)
@@ -113,12 +113,7 @@ def _is_binary_file(file_path: Path, chunk_size: int = 8192) -> bool:
 
 def read_file(base_path: str, relative_path: str, force: bool = False) -> FileContent:
     """Read a file's content safely (preventing path traversal)."""
-    base = Path(base_path).resolve()
-    target = (base / relative_path).resolve()
-
-    # Path traversal protection
-    if not str(target).startswith(str(base)):
-        raise ValueError("Path traversal detected")
+    target = _safe_resolve(base_path, relative_path)
 
     if not target.exists() or not target.is_file():
         raise FileNotFoundError(f"File not found: {relative_path}")
@@ -314,7 +309,7 @@ def search_in_repo(base_path: str, query: str, file_type: str | None = None) -> 
         if any(part in IGNORE_DIRS for part in file_path.parts):
             continue
 
-        rel_path = str(file_path.relative_to(base))
+        rel_path = file_path.relative_to(base).as_posix()
 
         # Match filename
         if query_lower in file_path.name.lower():
@@ -368,7 +363,7 @@ def list_all_testcases(base_path: str) -> list[TestCaseInfo]:
     for robot_file in base.rglob("*.robot"):
         if any(part in IGNORE_DIRS for part in robot_file.parts):
             continue
-        rel_path = str(robot_file.relative_to(base))
+        rel_path = robot_file.relative_to(base).as_posix()
         testcases.extend(parse_robot_testcases(base_path, rel_path))
 
     return testcases
@@ -442,8 +437,14 @@ def _safe_resolve(base_path: str, relative_path: str) -> Path:
     """Resolve a path safely, preventing path traversal."""
     base = Path(base_path).resolve()
     target = (base / relative_path).resolve()
-    if not str(target).startswith(str(base)):
+    # is_relative_to, not a string prefix: '/ws/orders' must not admit '/ws/orders-prod'.
+    if not target.is_relative_to(base):
         raise ValueError("Path traversal detected")
+    # .git is git's, not the user's: a core.fsmonitor/hook there runs commands,
+    # and its config may hold the remote's credentials. Checked after resolution
+    # (symlinks, '..'), case-insensitively, ignoring trailing dots/spaces (Windows).
+    if any(p.lower().rstrip(". ") == ".git" for p in target.relative_to(base).parts):
+        raise ValueError("The .git folder is not accessible")
     return target
 
 
@@ -528,7 +529,7 @@ def extract_libraries(base_path: str) -> list[dict]:
         if any(part in IGNORE_DIRS for part in file_path.parts):
             continue
 
-        rel_path = str(file_path.relative_to(base))
+        rel_path = file_path.relative_to(base).as_posix()
 
         try:
             content = file_path.read_text(encoding="utf-8-sig", errors="replace")

@@ -16,11 +16,11 @@ import type { LibraryCheckItem } from '@/types/domain.types'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSpinner from '@/components/ui/BaseSpinner.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import GenerateModal from '@/components/ai/GenerateModal.vue'
 import SpecEditor from '@/components/ai/SpecEditor.vue'
 import RobotEditor from '@/components/editor/RobotEditor.vue'
 import PublishModal from '@/components/repos/PublishModal.vue'
-import { useAuthStore } from '@/stores/auth.store'
+import { useCanEdit } from '@/composables/useCanEdit'
+import ReadOnlyBanner from '@/components/editor/ReadOnlyBanner.vue'
 import { useRepoStatusStore } from '@/stores/repoStatus.store'
 import type { TreeNode } from '@/types/domain.types'
 
@@ -38,18 +38,21 @@ const router = useRouter()
 const explorer = useExplorerStore()
 const repos = useReposStore()
 const envs = useEnvironmentsStore()
-const auth = useAuthStore()
 const toast = useToast()
 const { t } = useI18n()
 
 const searchQuery = ref('')
 const selectedRepoId = ref<number | null>(null)
 const expandedPaths = ref<Set<string>>(new Set())
-const editorContent = ref('')
+// The store keeps the open file when the page is left: start with its content, never with
+// an empty editor whose first save would empty the file.
+const editorContent = ref(explorer.selectedFile?.content ?? '')
 const isDirty = ref(false)
 const saving = ref(false)
 const editorContainer = ref<HTMLElement | null>(null)
 const editorView = shallowRef<EditorView | null>(null)
+// #104 — write controls follow the effective role on THIS repo (backend 403s below EDITOR).
+const { canEdit, role } = useCanEdit(computed(() => selectedRepoId.value))
 
 // Dialogs
 const showCreateDialog = ref(false)
@@ -83,11 +86,6 @@ const editorMissingLibs = ref<LibraryCheckItem[]>([])
 const editorLibCheckLoading = ref(false)
 const editorLibInstalling = ref<Set<string>>(new Set())
 
-// AI Generation
-const showGenerateModal = ref(false)
-const aiMode = ref<'generate' | 'reverse'>('generate')
-const aiFilePath = ref('')
-
 // Breadcrumb
 const breadcrumb = computed(() => {
   if (!explorer.selectedFile) return []
@@ -118,6 +116,11 @@ const isLocalhost = computed(() =>
 const currentRepo = computed(() =>
   repos.repos.find(r => r.id === selectedRepoId.value)
 )
+// A file runs in the environment of its project, or in the default one if it has none.
+const runEnvironment = computed(() => {
+  const id = currentRepo.value?.environment_id
+  return envs.environments.find(e => (id ? e.id === id : e.is_default))
+})
 
 // Story REPO-1 — track dirty state for the active repo to render
 // the "Save N changes" badge.
@@ -155,6 +158,8 @@ const absolutePath = computed(() => {
 })
 
 onMounted(async () => {
+  // A link to one file, e.g. the recording that was just saved.
+  const asked = typeof route.query.path === 'string' ? route.query.path : null
   await Promise.all([repos.fetchRepos(), envs.fetchEnvironments().catch(() => {})])
   const repoId = Number(route.params.repoId)
   let targetRepoId: number | null = null
@@ -178,7 +183,13 @@ onMounted(async () => {
     router.replace(`/explorer/${targetRepoId}`)
     await explorer.fetchTree(targetRepoId)
     autoExpandRoot()
-    await restoreLastFile()
+    if (asked && targetRepoId === repoId && fileExistsInTree(asked)) {
+      asked.split('/').slice(0, -1).forEach((_, i, dirs) => expandedPaths.value.add(dirs.slice(0, i + 1).join('/')))
+      await restoreLastFile(asked)
+      saveLastFile()
+    } else {
+      await restoreLastFile()
+    }
     // Auto-assign environment + preload keywords in background
     autoAssignEnvironmentAndPreload(targetRepoId)
   }
@@ -302,10 +313,10 @@ function fileExistsInTree(path: string): boolean {
   return check(explorer.tree)
 }
 
-async function restoreLastFile() {
+async function restoreLastFile(path?: string) {
   if (!selectedRepoId.value) return
   try {
-    const savedPath = localStorage.getItem(`explorer-file-${selectedRepoId.value}`)
+    const savedPath = path ?? localStorage.getItem(`explorer-file-${selectedRepoId.value}`)
     if (!savedPath || !fileExistsInTree(savedPath)) return
     ignoreContentUpdates.value = true
     isDirty.value = false
@@ -457,6 +468,8 @@ function initEditor() {
       keymap.of([...defaultKeymap, ...historyKeymap]),
       syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
       getLanguageExtension(),
+      EditorState.readOnly.of(!canEdit.value),
+      EditorView.editable.of(canEdit.value),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           editorContent.value = update.state.doc.toString()
@@ -479,7 +492,11 @@ function initEditor() {
   })
 }
 
+// Role can resolve after a file is open (#104): rebuild CodeMirror with the new read-only state.
+watch(canEdit, () => { if (editorView.value) initEditor() })
+
 function onEditorContentUpdate(content: string) {
+  if (!canEdit.value) return
   editorContent.value = content
   if (!ignoreContentUpdates.value) {
     isDirty.value = content !== explorer.selectedFile?.content
@@ -499,7 +516,7 @@ const robotEditorRef = ref<{
 } | null>(null)
 
 async function handleSave() {
-  if (!selectedRepoId.value || !explorer.selectedFile || !isDirty.value) return
+  if (!canEdit.value || !selectedRepoId.value || !explorer.selectedFile || !isDirty.value) return
   saving.value = true
   try {
     // Persist the recording sidecar first (cheap; usually a no-op).
@@ -548,6 +565,7 @@ async function handleCreate() {
   ignoreContentUpdates.value = true
   isDirty.value = false
   await explorer.openFile(selectedRepoId.value, path)
+  saveLastFile()
   editorContent.value = explorer.selectedFile?.content || ''
   await nextTick()
   initEditor()
@@ -615,10 +633,7 @@ function handleRunRobot(node: TreeNode) {
 
 async function checkAndRunRobot(node: TreeNode) {
   if (!selectedRepoId.value) return
-  const defaultEnv = envs.environments.find(e => e.is_default)
-  const envForCheck = currentRepo.value?.environment_id
-    ? envs.environments.find(e => e.id === currentRepo.value?.environment_id)
-    : defaultEnv
+  const envForCheck = runEnvironment.value
   if (envForCheck) {
     try {
       const result = await checkLibraries(selectedRepoId.value, envForCheck.id)
@@ -648,10 +663,7 @@ function handleRecordV2() {
 }
 
 async function rebuildAndRun() {
-  const defaultEnv = envs.environments.find(e => e.is_default)
-  const envForRebuild = currentRepo.value?.environment_id
-    ? envs.environments.find(e => e.id === currentRepo.value?.environment_id)
-    : defaultEnv
+  const envForRebuild = runEnvironment.value
   if (!envForRebuild) return
   rebuildingDocker.value = true
   try {
@@ -678,10 +690,7 @@ function skipRebuildAndRun() {
 async function installAndRun() {
   if (!selectedRepoId.value) return
   installingLibs.value = true
-  const defaultEnv = envs.environments.find(e => e.is_default)
-  const envForInstall = currentRepo.value?.environment_id
-    ? envs.environments.find(e => e.id === currentRepo.value?.environment_id)
-    : defaultEnv
+  const envForInstall = runEnvironment.value
   if (envForInstall) {
     for (const lib of missingLibraries.value) {
       if (lib.pypi_package) {
@@ -712,14 +721,14 @@ async function doRunRobot(node: TreeNode) {
   runningFile.value = node.path
   runOverlay.value = { show: true, fileName: node.name, runId: null, error: null }
   try {
-    const defaultEnv = envs.environments.find(e => e.is_default)
+    const env = runEnvironment.value
     const runPayload: RunCreateRequest = {
       repository_id: selectedRepoId.value,
       target_path: node.path,
     }
-    if (defaultEnv) {
-      runPayload.environment_id = defaultEnv.id
-      runPayload.runner_type = defaultEnv.default_runner_type
+    if (env) {
+      runPayload.environment_id = env.id
+      runPayload.runner_type = env.default_runner_type
     }
     const run = await createRun(runPayload)
     runOverlay.value.runId = run.id
@@ -741,6 +750,8 @@ async function setupDefaultFromExplorer() {
   try {
     await envs.setupDefault()
     showEnvPrompt.value = false
+    // Selecting a project assigns it an environment; this one was selected before it existed.
+    if (selectedRepoId.value) await autoAssignEnvironmentAndPreload(selectedRepoId.value)
     toast.success(t('environments.setupDefault.toastSuccess'))
     if (pendingRunNode.value) {
       checkAndRunRobot(pendingRunNode.value)
@@ -798,39 +809,6 @@ function goToExecution() {
   router.push({ path: '/runs', query: runId ? { run: String(runId) } : undefined })
 }
 
-function handleGenerate(node: TreeNode) {
-  if (!selectedRepoId.value) return
-  aiFilePath.value = node.path
-  aiMode.value = 'generate'
-  showGenerateModal.value = true
-}
-
-function handleExtractSpec(node: TreeNode) {
-  if (!selectedRepoId.value) return
-  aiFilePath.value = node.path
-  aiMode.value = 'reverse'
-  showGenerateModal.value = true
-}
-
-function handleGenerateFromEditor() {
-  if (!selectedRepoId.value || !explorer.selectedFile) return
-  aiFilePath.value = explorer.selectedFile.path
-  aiMode.value = isRoboscope.value ? 'generate' : 'reverse'
-  showGenerateModal.value = true
-}
-
-async function onAiAccepted(targetPath: string) {
-  if (!selectedRepoId.value) return
-  ignoreContentUpdates.value = true
-  isDirty.value = false
-  await explorer.fetchTree(selectedRepoId.value)
-  await explorer.openFile(selectedRepoId.value, targetPath)
-  editorContent.value = explorer.selectedFile?.content || ''
-  await nextTick()
-  initEditor()
-  setTimeout(() => { ignoreContentUpdates.value = false }, 0)
-}
-
 async function handleSearch() {
   if (!selectedRepoId.value || !searchQuery.value) return
   await explorer.searchInRepo(selectedRepoId.value, searchQuery.value)
@@ -842,6 +820,7 @@ async function onSearchResultClick(filePath: string) {
   isDirty.value = false
   explorer.clearSelection()
   await explorer.openFile(selectedRepoId.value, filePath)
+  saveLastFile()
   editorContent.value = explorer.selectedFile?.content || ''
   await nextTick()
   initEditor()
@@ -948,7 +927,7 @@ const flatNodes = computed(() => {
             <button v-if="isLocalhost" class="icon-btn" @click="handleOpenRootFolder" :title="t('explorer.openRootFolder')">📂</button>
             <button class="icon-btn" @click="expandAll" :title="t('explorer.expandAll')">⊞</button>
             <button class="icon-btn" @click="collapseAll" :title="t('explorer.collapseAll')">⊟</button>
-            <button class="icon-btn" @click="openCreateDialog()" :title="t('explorer.newFile')">+</button>
+            <button v-if="canEdit" class="icon-btn" @click="openCreateDialog()" :title="t('explorer.newFile')">+</button>
           </div>
         </div>
         <!-- Story REPO-1: dirty-state badge → opens the publish modal.
@@ -956,7 +935,7 @@ const flatNodes = computed(() => {
              label "n Änderungen speichern" doesn't push the icon
              buttons (📂 ⊞ ⊟ +) out of view in narrow tree-panels. -->
         <button
-          v-if="dirtyCount > 0"
+          v-if="canEdit && dirtyCount > 0"
           class="repo-save-btn repo-save-btn--row"
           data-testid="repo-save-btn"
           :title="t('repos.publish.badgeTitle', { n: dirtyCount })"
@@ -985,18 +964,6 @@ const flatNodes = computed(() => {
             <!-- Action buttons on hover -->
             <span class="node-actions" @click.stop>
               <button
-                v-if="node.type === 'file' && node.extension === '.roboscope'"
-                class="node-action-btn ai"
-                @click="handleGenerate(node)"
-                :title="t('ai.generateRobot')"
-              >⚡</button>
-              <button
-                v-if="node.type === 'file' && node.extension === '.robot'"
-                class="node-action-btn ai"
-                @click="handleExtractSpec(node)"
-                :title="t('ai.extractSpec')"
-              >🧠</button>
-              <button
                 v-if="node.type === 'file' && node.extension === '.robot'"
                 class="node-action-btn run"
                 @click="handleRunRobot(node)"
@@ -1009,19 +976,19 @@ const flatNodes = computed(() => {
                 :title="t('explorer.openInFileBrowser')"
               >📂</button>
               <button
-                v-if="node.type === 'directory'"
+                v-if="canEdit && node.type === 'directory'"
                 class="node-action-btn"
                 @click="openCreateDialog(node)"
                 :title="t('explorer.newFileHere')"
               >+</button>
-              <button class="node-action-btn" @click="openRenameDialog(node)" :title="t('explorer.rename')">✏️</button>
+              <button v-if="canEdit" class="node-action-btn" @click="openRenameDialog(node)" :title="t('explorer.rename')">✏️</button>
               <button
                 v-if="node.type === 'file'"
                 class="node-action-btn"
                 @click="handleOpenInEditor(node)"
                 :title="t('explorer.openInEditor')"
               >↗</button>
-              <button class="node-action-btn danger" @click="openDeleteConfirm(node)" :title="t('common.delete')">🗑</button>
+              <button v-if="canEdit" class="node-action-btn danger" @click="openDeleteConfirm(node)" :title="t('common.delete')">🗑</button>
             </span>
           </div>
         </div>
@@ -1074,19 +1041,13 @@ const flatNodes = computed(() => {
             <div class="preview-header-actions">
               <span v-if="isDirty" class="unsaved-badge">{{ t('explorer.unsaved') }}</span>
               <BaseButton
-                v-if="isEditable && isDirty"
+                v-if="canEdit && isEditable && isDirty"
                 size="sm"
                 @click="handleSave"
                 :disabled="saving"
               >
                 {{ saving ? t('explorer.saving') : t('common.save') }}
               </BaseButton>
-              <button
-                v-if="isRoboscope || isRobot"
-                class="action-btn ai-btn"
-                @click="handleGenerateFromEditor"
-                :title="isRoboscope ? t('ai.generateRobot') : t('ai.extractSpec')"
-              >⚡ {{ isRoboscope ? t('ai.generate') : t('ai.extractSpecShort') }}</button>
               <button
                 v-if="isRobot"
                 class="action-btn run-btn"
@@ -1095,7 +1056,7 @@ const flatNodes = computed(() => {
                 :title="t('explorer.runRobot')"
               >▶ {{ t('explorer.run') }}</button>
               <button
-                v-if="auth.hasMinRole('editor')"
+                v-if="canEdit"
                 class="action-btn record-btn"
                 @click="handleRecordV2"
                 :disabled="!selectedRepoId"
@@ -1103,6 +1064,7 @@ const flatNodes = computed(() => {
               >⏺ {{ t('explorer.recorderV2') }}</button>
             </div>
           </div>
+          <ReadOnlyBanner :role="role" />
           <!-- Binary file placeholder -->
           <div v-if="isBinary && !editorContent" class="binary-placeholder">
             <p class="binary-label">{{ t('explorer.binaryFile') }}</p>
@@ -1126,7 +1088,15 @@ const flatNodes = computed(() => {
           <!-- No environment banner -->
           <div v-if="isRobotOrResource && !currentRepo?.environment_id && !editorMissingLibs.length" class="lib-banner lib-banner-warn">
             <span>{{ t('explorer.noEnvironment') }}</span>
-            <router-link to="/environments" class="lib-banner-link">{{ t('explorer.createEnvironment') }}</router-link>
+            <button
+              v-if="!envs.environments.length && canEdit"
+              type="button"
+              class="lib-install-btn"
+              data-testid="explorer-setup-env"
+              :disabled="settingUpDefaultEnv"
+              @click="setupDefaultFromExplorer"
+            >{{ settingUpDefaultEnv ? '...' : t('explorer.setupEnvironment') }}</button>
+            <router-link v-else to="/environments" class="lib-banner-link">{{ t('explorer.createEnvironment') }}</router-link>
           </div>
           <!-- Two-tab spec editor for .roboscope files (replaces CodeMirror) -->
           <SpecEditor
@@ -1134,6 +1104,7 @@ const flatNodes = computed(() => {
             :content="editorContent"
             :file-path="explorer.selectedFile.path"
             :repo-id="selectedRepoId ?? undefined"
+            :read-only="!canEdit"
             @save="handleSave"
             @update:content="onEditorContentUpdate($event)"
           />
@@ -1144,6 +1115,7 @@ const flatNodes = computed(() => {
             :content="editorContent"
             :file-path="explorer.selectedFile.path"
             :repo-id="selectedRepoId ?? undefined"
+            :read-only="!canEdit"
             @save="handleSave"
             @update:content="onEditorContentUpdate($event)"
           />
@@ -1221,17 +1193,6 @@ const flatNodes = computed(() => {
         <BaseButton :loading="settingUpDefaultEnv" @click="setupDefaultFromExplorer">{{ t('execution.envPrompt.setup') }}</BaseButton>
       </template>
     </BaseModal>
-
-    <!-- AI Generate/Reverse Modal -->
-    <GenerateModal
-      v-if="selectedRepoId"
-      v-model="showGenerateModal"
-      :repo-id="selectedRepoId"
-      :file-path="aiFilePath"
-      :mode="aiMode"
-      :existing-content="explorer.selectedFile?.content"
-      @accepted="onAiAccepted"
-    />
 
     <!-- Save Before Run Prompt -->
     <BaseModal v-model="showSaveBeforeRunPrompt" :title="t('explorer.unsaved')" size="sm">
@@ -1518,8 +1479,6 @@ const flatNodes = computed(() => {
 .node-action-btn.danger:hover { background: rgba(220, 53, 69, 0.15); }
 .node-action-btn.run { color: var(--color-primary); }
 .node-action-btn.run:hover { background: rgba(60, 181, 161, 0.15); }
-.node-action-btn.ai { color: #7c3aed; }
-.node-action-btn.ai:hover { background: rgba(124, 58, 237, 0.12); }
 
 .empty-state-sm {
   padding: 24px;
@@ -1630,12 +1589,6 @@ const flatNodes = computed(() => {
 }
 .record-btn:hover { filter: brightness(0.9); }
 .record-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.ai-btn {
-  background: #7c3aed;
-  color: white;
-}
-.ai-btn:hover { filter: brightness(0.9); }
 
 .editor-container {
   flex: 1;

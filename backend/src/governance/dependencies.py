@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 
 from fastapi import Depends, HTTPException, Request, status
+from roboscope.run_resolver import AdvancedArgError, validate_advanced_args
 from sqlalchemy.orm import Session
 
 from src.audit.service import log_audit
@@ -22,8 +23,21 @@ from src.auth.constants import ROLE_HIERARCHY, Role
 from src.auth.dependencies import get_current_user
 from src.auth.models import User
 from src.database import get_db
-from src.execution.resolver import AdvancedArgError, validate_advanced_args
 from src.governance.flags import resolve_flag, resolve_package_op_role
+
+
+def _approved_by_assistant(request: Request) -> bool:
+    """A change the assistant sends for a conversation, which only an approval
+    does (its token names the conversation; the assistant's reads are GETs)."""
+    from src.auth.service import decode_token
+
+    if getattr(request, "method", "GET") == "GET":
+        return False
+    auth = getattr(request, "headers", {}).get("authorization", "")
+    try:
+        return auth.startswith("Bearer ") and "conversation_id" in decode_token(auth[7:])
+    except ValueError:
+        return False
 
 
 def _audit_block(
@@ -34,7 +48,12 @@ def _audit_block(
     resource_type: str = "environment_package",
 ) -> None:
     """Record a governance-blocked mutation, then commit so it survives the
-    403 (the request's session is otherwise rolled back / never committed)."""
+    403 (the request's session is otherwise rolled back / never committed).
+
+    Not for a change the assistant makes on an approval: the approval writes
+    the one entry for it, with the conversation and this refusal."""
+    if _approved_by_assistant(request):
+        return
     log_audit(
         db,
         user_id=user.id,
@@ -106,8 +125,9 @@ def gate_advanced_execution(
     middleware skips >=400). A permitted advanced run is audited with the resolved
     argv + lever payload.
     """
+    from roboscope.run_resolver import _confine_to_repo
+
     from src.execution.modifiers import get_modifier, is_curated_key
-    from src.execution.resolver import _confine_to_repo
 
     if not advanced_config:
         return

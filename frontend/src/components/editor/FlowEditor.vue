@@ -93,6 +93,9 @@ const props = defineProps<{
    *  debugging an unsaved buffer (whose line numbers may not match
    *  what's on disk). Optional / defaults to false (clean buffer). */
   dirty?: boolean
+  /** #104 — no EDITOR role on the repository: view, select and pan
+   *  only. Nothing may reach `props.form`. */
+  readOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -307,8 +310,9 @@ function removeLibrary(idx: number): void {
 // add / edit / remove suite variables inline — the biggest previously-missing
 // piece (you could loop over `${items}` but never define it without leaving
 // the Flow tab). Mutations write straight to `form.variables`; RobotEditor's
-// form watcher re-emits the `.robot` text. Edits commit on blur/Enter (not a
-// continuous v-model into the form) to match the libraries-panel discipline.
+// form watcher re-emits the `.robot` text. Values commit on every input (see
+// the [Template] note below for why); names commit on change, since they are
+// normalised to `${...}`.
 
 const variablesPanelOpen = ref(false)
 const newVarName = ref('')
@@ -377,7 +381,11 @@ function removeVariable(idx: number): void {
 
 // --- Story FE-TPL: [Template] data-row table editing ---
 // All edits write straight to the test case's `templateRows` by index; the
-// form watcher rebuilds the graph (the cell input already committed on blur).
+// form watcher rebuilds the graph. Cells (like the variable and suite-setting
+// values) commit on every `input`, not on `change`: a `:value` input that only
+// commits on blur loses its typed text when anything re-renders it first (Vue
+// resets el.value to the bound value, e.g. when keyword signatures arrive and
+// rebuild the graph), and the reset also swallows the blur's change event.
 function templateRowsFor(sectionIndex: number): string[][] {
   const tc = props.form.testCases[sectionIndex]
   if (!tc) return []
@@ -556,6 +564,24 @@ const selectedNodeData = computed<FlowNodeData | null>(() => {
 const selectedStart = computed<boolean>(() =>
   selectedNode.value?.type === 'start',
 )
+
+/** Name of the active test case / keyword, edited in the Start panel. A draft like the
+ *  setting side notes: it reaches the form on blur, so a rebuild cannot cut the typing. */
+const itemNameDraft = ref('')
+watch([selectedStart, activeSection, activeItemIndex], () => {
+  itemNameDraft.value = activeSettingSource()?.name ?? ''
+})
+
+function commitItemName(): void {
+  const item = activeSettingSource()
+  // Two spaces end a cell and a leading # starts a comment: either would lose the test.
+  const name = itemNameDraft.value.replace(/\s+/g, ' ').replace(/^[#\s]+/, '').trim()
+  if (item && name && name !== item.name && !props.readOnly) {
+    keepActiveItemOnRebuild()
+    item.name = name
+  }
+  itemNameDraft.value = item?.name ?? ''
+}
 
 /** Kinds the test-case section settings panel may surface. */
 type SettingKind =
@@ -958,7 +984,7 @@ watch(activeItemIndex, () => {
 // uses Backspace to retreat through suggestions. `contenteditable`
 // is treated the same way.
 function onWindowKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Backspace' && e.key !== 'Delete') return
+  if (props.readOnly || (e.key !== 'Backspace' && e.key !== 'Delete')) return
   if (!selectedNode.value || !selectedNodeData.value) return
   const tgt = e.target as HTMLElement | null
   if (tgt) {
@@ -1875,6 +1901,7 @@ function insertStepAt(step: RobotStep, index: number) {
 
 function onCanvasDrop(event: DragEvent) {
   event.preventDefault()
+  if (props.readOnly) return
   dropIndicatorIndex.value = null
 
   // Check for node reorder drop
@@ -1985,6 +2012,7 @@ function reorderStep(fromVisualIdx: number, toVisualIdx: number) {
 
 // Expose reorder drag start for node components
 function onNodeDragHandleStart(event: DragEvent, nodeId: string) {
+  if (props.readOnly) { event.preventDefault(); return }
   const node = baseVisibleNodes.value.find(n => n.id === nodeId)
   if (!node) return
   onNodeReorderDragStart(event, node)
@@ -2185,6 +2213,7 @@ function onDebugOverlayClose(): void {
             type="button"
             class="flow-item-tab flow-item-tab--add"
             :title="t('flowEditor.addTestCaseTitle')"
+            v-if="!readOnly"
             data-testid="flow-add-test-case"
             @click="handleAddTestCase"
           >+ {{ t('flowEditor.addTestCase') }}</button>
@@ -2199,6 +2228,7 @@ function onDebugOverlayClose(): void {
             type="button"
             class="flow-item-tab flow-item-tab--add"
             :title="t('flowEditor.addKeywordTitle')"
+            v-if="!readOnly"
             data-testid="flow-add-keyword"
             @click="handleAddKeyword"
           >+ {{ t('flowEditor.addKeyword') }}</button>
@@ -2250,6 +2280,7 @@ function onDebugOverlayClose(): void {
          RobotEditor's settings-watcher refreshes the keyword cache
          + palette automatically. -->
     <div v-if="librariesPanelOpen" class="flow-libraries">
+      <fieldset :disabled="readOnly" class="ro-fieldset">
       <span v-if="libraryEntries.length === 0" class="flow-libraries__empty">
         {{ t('flowEditor.librariesNone') }}
       </span>
@@ -2323,12 +2354,13 @@ function onDebugOverlayClose(): void {
           @click="addLibrary(suggestion)"
         >{{ suggestion }}</button>
       </div>
+      </fieldset>
     </div>
 
     <!-- *** Variables *** panel — define / edit / remove suite variables
-         inline. Edits commit on blur/Enter (change event), never a
-         continuous v-model into the form. -->
+         inline. Values commit on input, names on change (normalised). -->
     <div v-if="variablesPanelOpen" class="flow-libraries" data-testid="flow-variables-panel">
+      <fieldset :disabled="readOnly" class="ro-fieldset">
       <div class="flow-vars__rows">
         <span v-if="variableEntries.length === 0" class="flow-libraries__empty">
           {{ t('flowEditor.variablesNone') }}
@@ -2352,7 +2384,7 @@ function onDebugOverlayClose(): void {
             spellcheck="false"
             autocomplete="off"
             data-testid="flow-variable-value"
-            @change="updateVariableValue(entry.idx, ($event.target as HTMLInputElement).value)"
+            @input="updateVariableValue(entry.idx, ($event.target as HTMLInputElement).value)"
           />
           <button
             type="button"
@@ -2392,6 +2424,7 @@ function onDebugOverlayClose(): void {
           @click="addVariable"
         >+ {{ t('flowEditor.variableAdd') }}</button>
       </div>
+      </fieldset>
       <!-- Story FE-ENV — read-only summary of %{ENV} refs used here. -->
       <div
         v-if="activeEnvVarRefs.length"
@@ -2419,6 +2452,7 @@ function onDebugOverlayClose(): void {
     <!-- Suite-settings panel — Suite Setup/Teardown, Force/Default Tags,
          Documentation, Metadata, … the rest of *** Settings ***. -->
     <div v-if="suiteSettingsPanelOpen" class="flow-libraries" data-testid="flow-suite-settings-panel">
+      <fieldset :disabled="readOnly" class="ro-fieldset">
       <div class="flow-vars__rows">
         <span v-if="suiteSettingEntries.length === 0" class="flow-libraries__empty">
           {{ t('flowEditor.suiteSettingsNone') }}
@@ -2435,7 +2469,7 @@ function onDebugOverlayClose(): void {
             spellcheck="false"
             autocomplete="off"
             data-testid="flow-suite-setting-value"
-            @change="updateSuiteSettingValue(entry.idx, ($event.target as HTMLInputElement).value)"
+            @input="updateSuiteSettingValue(entry.idx, ($event.target as HTMLInputElement).value)"
           />
           <button
             type="button"
@@ -2456,6 +2490,7 @@ function onDebugOverlayClose(): void {
           @click="addSuiteSetting(key)"
         >+ {{ key }}</button>
       </div>
+      </fieldset>
     </div>
 
     <!-- Empty state — fires when the active section is empty,
@@ -2469,7 +2504,7 @@ function onDebugOverlayClose(): void {
           : t('flowEditor.noKeywordsYet')
         }}
       </p>
-      <div class="flow-empty__actions">
+      <div v-if="!readOnly" class="flow-empty__actions">
         <button
           v-if="emptySection === 'testcases'"
           type="button"
@@ -2490,6 +2525,7 @@ function onDebugOverlayClose(): void {
     <!-- Vue Flow Canvas + Palette -->
     <div v-else class="flow-canvas-wrapper">
       <KeywordPalette
+        v-if="!readOnly"
         :repo-id="props.repoId"
         :file-path="props.filePath"
         :imported-libraries="importedLibraryNames"
@@ -2515,13 +2551,13 @@ function onDebugOverlayClose(): void {
           @pane-click="onPaneClick"
         >
           <template #node-keyword="nodeProps">
-            <KeywordNode v-bind="nodeProps" :reorder-enabled="true" :selected="selectedNode?.id === nodeProps.id" @reorder-drag-start="onNodeDragHandleStart($event, nodeProps.id)" />
+            <KeywordNode v-bind="nodeProps" :reorder-enabled="!readOnly" :selected="selectedNode?.id === nodeProps.id" @reorder-drag-start="onNodeDragHandleStart($event, nodeProps.id)" />
           </template>
           <template #node-assignment="nodeProps">
-            <KeywordNode v-bind="nodeProps" :reorder-enabled="true" :selected="selectedNode?.id === nodeProps.id" @reorder-drag-start="onNodeDragHandleStart($event, nodeProps.id)" />
+            <KeywordNode v-bind="nodeProps" :reorder-enabled="!readOnly" :selected="selectedNode?.id === nodeProps.id" @reorder-drag-start="onNodeDragHandleStart($event, nodeProps.id)" />
           </template>
           <template #node-control="nodeProps">
-            <ControlNode v-bind="nodeProps" :reorder-enabled="true" :selected="selectedNode?.id === nodeProps.id" @reorder-drag-start="onNodeDragHandleStart($event, nodeProps.id)" />
+            <ControlNode v-bind="nodeProps" :reorder-enabled="!readOnly" :selected="selectedNode?.id === nodeProps.id" @reorder-drag-start="onNodeDragHandleStart($event, nodeProps.id)" />
           </template>
           <template #node-control-frame="nodeProps">
             <ControlGroupNode v-bind="nodeProps" />
@@ -2562,7 +2598,7 @@ function onDebugOverlayClose(): void {
             <div class="flow-node-comment" :class="{ 'flow-node--selected': selectedNode?.id === nodeProps.id }">
               <div
                 class="flow-drag-handle"
-                draggable="true"
+                :draggable="!readOnly"
                 @mousedown.stop
                 @dragstart.stop="onNodeDragHandleStart($event, nodeProps.id)"
               >&#x2630;</div>
@@ -2586,11 +2622,12 @@ function onDebugOverlayClose(): void {
                         :value="cell"
                         spellcheck="false"
                         data-testid="flow-template-cell"
+                        :disabled="readOnly"
                         @mousedown.stop
-                        @change="updateTemplateCell(nodeProps.data.sectionIndex, r, c, ($event.target as HTMLInputElement).value)"
+                        @input="updateTemplateCell(nodeProps.data.sectionIndex, r, c, ($event.target as HTMLInputElement).value)"
                       />
                     </td>
-                    <td>
+                    <td v-if="!readOnly">
                       <button
                         type="button"
                         class="flow-node-template__rm"
@@ -2603,7 +2640,7 @@ function onDebugOverlayClose(): void {
                   </tr>
                 </tbody>
               </table>
-              <div class="flow-node-template__actions">
+              <div v-if="!readOnly" class="flow-node-template__actions">
                 <button
                   type="button"
                   data-testid="flow-template-add-row"
@@ -2624,7 +2661,7 @@ function onDebugOverlayClose(): void {
             <div class="flow-node-flowctrl" :class="{ 'flow-node--selected': selectedNode?.id === nodeProps.id }">
               <div
                 class="flow-drag-handle"
-                draggable="true"
+                :draggable="!readOnly"
                 @mousedown.stop
                 @dragstart.stop="onNodeDragHandleStart($event, nodeProps.id)"
               >&#x2630;</div>
@@ -2635,7 +2672,7 @@ function onDebugOverlayClose(): void {
             <div class="flow-node-return-block" :class="{ 'flow-node--selected': selectedNode?.id === nodeProps.id }">
               <div
                 class="flow-drag-handle"
-                draggable="true"
+                :draggable="!readOnly"
                 @mousedown.stop
                 @dragstart.stop="onNodeDragHandleStart($event, nodeProps.id)"
               >&#x2630;</div>
@@ -2695,7 +2732,19 @@ function onDebugOverlayClose(): void {
         <div class="flow-detail-header">
           <h4>{{ activeSection === 'testcases' ? t('flowEditor.testCaseSettings') : t('flowEditor.keywordSettings') }}</h4>
         </div>
-        <div class="flow-detail-row flow-settings-add-row">
+        <div class="flow-detail-row">
+          <label for="flow-item-name">{{ t('common.name') }}</label>
+          <input
+            id="flow-item-name"
+            v-model="itemNameDraft"
+            class="flow-input"
+            :placeholder="activeSection === 'testcases' ? testCaseNames[activeItemIndex] : keywordNames[activeItemIndex]"
+            :disabled="readOnly"
+            data-testid="flow-item-name"
+            @change="commitItemName"
+          />
+        </div>
+        <div v-if="!readOnly" class="flow-detail-row flow-settings-add-row">
           <!-- One "+ [X]" button per kind that has no value yet. The
                existing kinds are already represented by side-note
                nodes, so showing "+ [X]" only for the missing ones
@@ -2733,7 +2782,7 @@ function onDebugOverlayClose(): void {
         ></div>
         <div class="flow-detail-header">
           <h4>{{ KIND_LABELS[selectedSettingMeta.kind] }}</h4>
-          <div class="flow-detail-actions">
+          <div v-if="!readOnly" class="flow-detail-actions">
             <button
               class="flow-action-btn flow-action-delete"
               @click="deleteSettingMeta"
@@ -2746,6 +2795,7 @@ function onDebugOverlayClose(): void {
           <textarea
             v-if="selectedSettingMeta.kind === 'documentation'"
             v-model="settingDraft"
+            :disabled="readOnly"
             class="flow-input flow-textarea"
             rows="8"
             :placeholder="t('flowEditor.settingMeta.documentation.placeholder')"
@@ -2754,6 +2804,7 @@ function onDebugOverlayClose(): void {
           <input
             v-else
             v-model="settingDraft"
+            :disabled="readOnly"
             type="text"
             class="flow-input"
             :placeholder="t(`flowEditor.settingMeta.${selectedSettingMeta.kind}.placeholder`)"
@@ -2782,8 +2833,10 @@ function onDebugOverlayClose(): void {
         <div class="flow-detail-header">
           <h4>{{ selectedNodeData.stepType.toUpperCase().replace('_', ' ') }}</h4>
           <div class="flow-detail-actions">
-            <button class="flow-action-btn" @click="moveStepUp" title="Move up">&#x2191;</button>
-            <button class="flow-action-btn" @click="moveStepDown" title="Move down">&#x2193;</button>
+            <template v-if="!readOnly">
+              <button class="flow-action-btn" @click="moveStepUp" title="Move up">&#x2191;</button>
+              <button class="flow-action-btn" @click="moveStepDown" title="Move down">&#x2193;</button>
+            </template>
             <!-- Story EDITOR-7: keyword documentation popup -->
             <button
               v-if="canShowDoc"
@@ -2792,7 +2845,7 @@ function onDebugOverlayClose(): void {
               data-testid="kw-doc-info-btn"
               @click="openDocModal"
             >&#9432;</button>
-            <button class="flow-action-btn flow-action-delete" @click="deleteStep" title="Delete">&times;</button>
+            <button v-if="!readOnly" class="flow-action-btn flow-action-delete" @click="deleteStep" title="Delete">&times;</button>
           </div>
         </div>
 
@@ -2815,6 +2868,7 @@ function onDebugOverlayClose(): void {
           </p>
         </div>
 
+        <fieldset :disabled="readOnly" class="ro-fieldset">
         <!-- Keyword name (Story EDITOR-4: autocompleted from useKeywordSignatures) -->
         <div v-if="['keyword', 'assignment'].includes(selectedNodeData.stepType)" class="flow-detail-row">
           <label>{{ t('flowEditor.keyword') }}</label>
@@ -3148,6 +3202,7 @@ function onDebugOverlayClose(): void {
           <label>{{ t('flowEditor.comment') }}</label>
           <input v-model="selectedNodeData.step.comment" class="flow-input" @change="onStepFieldChange" />
         </div>
+        </fieldset>
       </div>
     </div>
     <!-- Story EDITOR-7: keyword documentation modal (teleported to body by BaseModal) -->
@@ -3234,6 +3289,8 @@ function onDebugOverlayClose(): void {
 </template>
 
 <style scoped>
+/* Disables the inputs inside (#104) without adding a layout box. */
+.ro-fieldset { display: contents; }
 .flow-editor {
   display: flex;
   flex-direction: column;

@@ -131,6 +131,12 @@ const en: DocsContent = [
   The role hierarchy is strictly ordered:
   <code>Viewer &lt; Runner &lt; Editor &lt; Admin</code>. Endpoint guards ensure that
   users cannot perform actions above their assigned level.
+</p>
+<p>
+  The <strong>Explorer</strong> follows your role <em>on the repository</em> (a project member role,
+  else your global role): only Editors and above see the controls to create, rename, delete, save
+  and publish files and to record. Viewers and Runners get a read-only banner and read-only editors,
+  and the server refuses their file writes.
 </p>`,
         tip: 'When in doubt about what you can do, check your role badge in the header. If a button is missing, you may need a higher role.'
       }
@@ -158,6 +164,10 @@ const en: DocsContent = [
   rotates through 30 RoboScope-specific tips daily. The deeper KPI metrics
   (run counts, success rate, duration trends) live on the <strong>Statistics</strong>
   page; recent runs and run history live on the <strong>Runs</strong> page.
+</p>
+<p>
+  When the <strong>Assistant</strong> is switched on and a provider is opted in, the prompt, its
+  example tiles and your recent conversations appear above the cards (see <em>Assistant</em>).
 </p>`
       },
       {
@@ -207,6 +217,473 @@ const en: DocsContent = [
     ]
   },
 
+  // ─── 2.5 Assistant ────────────────────────────────────────────────
+  {
+    id: 'assistant',
+    title: 'Assistant',
+    icon: '💬',
+    subsections: [
+      {
+        id: 'assistant-start',
+        title: 'Start Page and Conversation Page',
+        content: `
+<p>
+  The <strong>Assistant</strong> takes a wish in your own words, proposes a plan and carries
+  it out with <em>your</em> rights, through the same functions the buttons use. Every view
+  stays complete; nothing exists only in the chat.
+</p>
+<h4>Start page</h4>
+<ul>
+  <li>When an administrator has switched the Assistant on and opted in a model provider, the
+      start page after login shows a prompt (<em>What would you like to do?</em>), example
+      <strong>tiles</strong> and your <strong>Recent conversations</strong>, above the dashboard cards.</li>
+  <li>A tile only <em>fills</em> the prompt; you adjust the wish and send it yourself.</li>
+  <li>Recent conversations can be opened, renamed and deleted. An unattended repair appears
+      here marked <strong>Unattended</strong>.</li>
+  <li>While the Assistant is not ready, the start page shows a card <strong>Set up the assistant</strong> above
+      the dashboard. An administrator sees the three steps (switch it on, add an AI provider, allow a provider
+      that can call tools for the assistant), which are done, and a button per step that opens the exact
+      setting. Everyone else reads that an administrator has to switch it on. <em>Don't show again</em> hides
+      the card for you in this browser.</li>
+  <li>Once the Assistant is ready, the sidebar has an <strong>Assistant</strong> entry that leads to the prompt
+      from anywhere.</li>
+</ul>
+<h4>Conversation page</h4>
+<ul>
+  <li>Sending the first message opens the conversation on a page of its own,
+      <code>/assistant/&lt;id&gt;</code>, at the full height of the window. Reload, back and
+      forward keep you in it.</li>
+  <li>Answers stream in as they are produced; <strong>Stop</strong> ends a running answer.</li>
+  <li>The page names the provider and model your words are sent to and shows the tokens used.
+      When a budget is reached the assistant stops with a message saying which one.</li>
+  <li>The assistant answers in the language of your interface.</li>
+  <li>Answers about runs, reports, repositories and environments show the application's own
+      <strong>building blocks</strong> (run card, failure digest, repository, environment,
+      workspace diff, screenshot), each linked to its view.</li>
+</ul>
+<h4>What it does not do</h4>
+<p>
+  Secret values, users and roles, identity providers, API tokens, model provider keys and the
+  emergency bypass are outside the chat. For these the assistant names the view to open. The
+  chat is for people in the browser: a request signed with an API token is refused.
+</p>
+<h4>Privacy and limits</h4>
+<ul>
+  <li>Conversations are private to their owner. Administrators see token usage per user, not
+      content. Conversations follow the report retention setting.</li>
+  <li><strong>The model provider receives the conversation</strong>, including what the assistant
+      reads from the application. Secret values the instance knows are masked before anything is
+      sent or stored (see <em>Masking of Secret Values</em>), but text that is not a stored secret
+      (a password you type into the prompt, personal data in test results) is sent as it is.</li>
+  <li>Text the assistant reads from pages, test output and files is treated as data, never as an
+      instruction; changes still always need your approval.</li>
+</ul>`,
+        tip: 'Ask the assistant where a function lives in the application: it answers with a link to the view, so you learn the menu while you work.'
+      },
+      {
+        id: 'assistant-plans',
+        title: 'Plans, Approvals and Irreversible Actions',
+        content: `
+<p>
+  Reading happens without asking. Anything that changes something is shown first and waits for
+  you; the <strong>server</strong> enforces this, not the model.
+</p>
+<ul>
+  <li><strong>Pending action</strong> &mdash; a card with the action and its values in plain words:
+      <em>Waiting for your approval. Nothing has been done yet.</em> Click <strong>Approve</strong>
+      or <strong>Decline</strong>. <strong>Edit</strong> lets you change a value before approving.</li>
+  <li><strong>Plan</strong> &mdash; several steps in order. <strong>Approve plan</strong> approves
+      exactly these steps with these values; a step can take a value from an earlier step
+      (<em>the result of step 1: id</em>). If the assistant departs from the plan, it has to ask again.</li>
+  <li><strong>Declined</strong> &mdash; nothing is done, and the assistant is told to stop that path.</li>
+  <li><strong>Long operations</strong> (runs, environment builds, clones) start in the background;
+      the conversation continues by itself when they end, and you can keep writing meanwhile.</li>
+  <li>Pending actions survive a reload.</li>
+</ul>
+<h4>Irreversible</h4>
+<p>
+  An action is <strong>irreversible</strong> when it deletes, overwrites without a way back,
+  cancels, pushes or publishes to a remote, or sends something outside the instance (a webhook,
+  a package index, a Docker image or Git address you name). Such a step is marked
+  <em>Irreversible: approved on its own</em> and needs its own approval even inside an approved
+  plan.
+</p>
+<p>
+  An approval covers exactly what the card showed: the server checks a digest of the values (and,
+  for a workspace, of its diff). If something changed since, the approval is refused and the
+  assistant has to propose it again. Every executed, blocked and declined action is in the
+  <strong>Audit Log</strong> with the conversation it came from.
+</p>`,
+        tip: 'Text on a tested page or in a log can try to talk the assistant into a change. With approval on the server, the worst such text can do is a pending action you decline.'
+      },
+      {
+        id: 'assistant-building',
+        title: 'Building and Repairing Tests in the Chat',
+        content: `
+<p>
+  Describe a test (<em>Build a test for project … that checks …</em>) or ask the assistant to
+  <em>Repair the last failed run</em>. Sessions and runs need test building to be switched on by
+  an administrator and a role at or above its floor (default <strong>Editor</strong>); the
+  workspace file tools work wherever the Assistant does.
+</p>
+<h4>The workspace</h4>
+<ul>
+  <li>The assistant writes in a <strong>workspace</strong> of its own, one per conversation and
+      repository: for a Git repository a worktree on the branch <code>assistant/c&lt;conversation&gt;</code>,
+      for a local folder a copy. The team's working copy does not change until you accept.</li>
+  <li>Each write shows the <strong>diff</strong> as a building block (<em>Workspace of repository …</em>),
+      with a <strong>Discard</strong> button.</li>
+  <li>To land the change, approve <strong>Accept the assistant's changes</strong> (Editor role on the
+      repository). For Git it is committed as you on the conversation's branch and merged
+      fast-forward into the working copy's current branch; for a local folder the changed files
+      are written. Pushing stays a separate step (see <em>Publishing a Change as a Pull Request</em>).</li>
+  <li>A workspace is removed on accept, on discard, with its conversation and by retention.</li>
+</ul>
+<h4>What the assistant can and cannot write</h4>
+<ul>
+  <li>Only test, resource and data files: <code>.robot .resource .toml .yaml .yml .json .csv .tsv
+      .txt .md</code>, up to 200,000 characters each.</li>
+  <li>Never program code (for example <code>.py</code>), never <code>targets.toml</code>,
+      <code>robot.toml</code> or <code>pyproject.toml</code> (it can read them), nothing in a folder
+      starting with a dot, nothing outside the repository.</li>
+</ul>
+<h4>Sessions on the server</h4>
+<ul>
+  <li>Before writing, the assistant looks at the real application in a <strong>session</strong>:
+      a headless browser (or database connection) on the server, against a target of the
+      repository's <strong>target map</strong>. It first checks what the environment lacks (the
+      harness package, the Browser library, its browsers) and proposes installing it.</li>
+  <li>Starting a session is an approval: <strong>Start a session on the server</strong>, naming the
+      target. Inside an approved session, steps and observations run without asking, each
+      checked against the target map: a step that leaves the target is refused. A session cannot
+      start without a target map, and a step that would open a visible browser is refused.</li>
+  <li>An observation gives the model a text digest with verified locators; <strong>you</strong> see a
+      <strong>screenshot</strong> of the page in the conversation. Images are never sent to the model.</li>
+  <li>The session runs in the virtual environment of the repository's environment, with its
+      variables. It ends when stopped, after the idle time, with its conversation, when test
+      building is switched off, and when the server stops (leftovers are cleaned up at the next start).</li>
+</ul>
+<h4>Dry run and run</h4>
+<ul>
+  <li>A <strong>dry run</strong> of the workspace runs without asking and finds syntax and keyword
+      errors. A change that adds inline Python, an <code>Import Library</code>/<code>Import Variables</code>
+      keyword or a new Library or Variables import is not dry-run without approval; it needs a run.</li>
+  <li>A <strong>run</strong> needs your approval (<strong>Run the assistant's changes</strong>), which shows
+      the diff it runs. It takes the code and the files that steer a run (<code>targets.toml</code>,
+      <code>robot.toml</code>, <code>pyproject.toml</code>) from the shared working copy and only the test,
+      resource and data files from the workspace. It always runs as a subprocess with the whole-run
+      guard, and the conversation continues with the failure digest when it ends.</li>
+</ul>
+<h4>Repairing a failed run</h4>
+<p>
+  A repair starts from the run's failure digest, reads the failing test, reproduces it in a
+  session if needed, then edits, dry-runs and runs in the workspace like a new test. The
+  assistant first says whether it holds the failure for a defect of the test or of the
+  application; for the application it changes nothing and reports what it found. A repair is
+  always a diff you accept. Applying a self-healing patch is irreversible and approved on its own.
+</p>`,
+        tip: 'A test built in a session is ordinary Robot Framework: approve a run of it before you accept the diff.'
+      },
+      {
+        id: 'assistant-browser-sessions',
+        title: 'Sessions in Your Own Browser (Extension)',
+        content: `
+<p>
+  When the server cannot show a browser or cannot reach the application, a session can run in
+  a tab of <strong>your</strong> browser through the <strong>RoboScope Chrome extension</strong>. The
+  assistant offers this when the server reports it cannot show a browser, or when you ask.
+</p>
+<ol>
+  <li>Approve <strong>Start a session in your own browser</strong> in the chat. The session now waits for a tab.</li>
+  <li>Open the application in a tab, open the RoboScope extension (signed in with your API token as
+      for the recorder) and <strong>attach</strong> the tab to the waiting session. The extension offers a
+      session only for a tab whose address belongs to the session's target. The attached tab is marked.</li>
+  <li>The assistant's steps now run in that tab. <strong>Detach</strong> at any time; the session is then
+      over, and a new one needs a new approval.</li>
+</ol>
+<h4>What runs in your browser</h4>
+<p>
+  A fixed subset of Browser-library keywords: <code>Go To</code>, <code>Click</code>,
+  <code>Fill Text</code>, <code>Type Text</code>, <code>Press Keys</code>, <code>Select Options By</code>,
+  <code>Check Checkbox</code>, <code>Hover</code>, <code>Get Text</code>, <code>Get Attribute</code>,
+  <code>Wait For Elements State</code>, plus the observation and the screenshot. Any other keyword is
+  refused with this list and the assistant picks another one.
+</p>
+<h4>Guards</h4>
+<ul>
+  <li>The server checks every step against the target map and the tab's address; the extension
+      checks the address again before it acts. A tab that left the target gets no further command.</li>
+  <li><strong>Secrets are never sent to your browser.</strong> A step that needs a secret value is
+      refused; type the secret into the tab yourself.</li>
+  <li>The test that is written is ordinary Robot Framework and runs on the server later. Behaviour in
+      the extension can differ from the Browser library in edge cases, so confirm the test with a run
+      before you accept it.</li>
+  <li>A waiting or idle session ends after the idle time. A browser session goes on after a server restart or a
+      network break: the extension reconnects by itself for a minute; a step that was running at that moment does
+      not finish. If it does not reconnect, the session ends.</li>
+</ul>`
+      },
+      {
+        id: 'assistant-publish',
+        title: 'Publishing a Change as a Pull Request',
+        content: `
+<p>
+  After the workspace has changes, the assistant can propose <strong>Publish the assistant's changes
+  as a pull request</strong>. This is irreversible (it pushes to the remote) and needs its own approval
+  and the Editor role on the repository.
+</p>
+<ul>
+  <li>The branch is pushed as <code>roboscope/assistant-c&lt;conversation&gt;-&lt;base&gt;</code>;
+      publishing again from the same conversation updates the same branch and pull request.</li>
+  <li>With a hosting token on GitHub or GitLab, a pull request (merge request) is opened and the card
+      links it (<strong>Open on the host</strong>).</li>
+  <li>Without a token, a token contained in the clone address is used; otherwise only the branch is
+      pushed and the card links the compare page. On an unknown host you get the branch name.</li>
+  <li>A local folder or a repository without a remote cannot be published.</li>
+</ul>
+<h4>The hosting token</h4>
+<p>
+  In <strong>Repositories</strong>, the <strong>Hosting</strong> button of a Git repository (Editor role)
+  sets the kind of host (detected from the address for github.com and gitlab.com) and an access token.
+  The token is stored encrypted, never shown again (<em>A token is stored. It is never shown.</em>), can be
+  removed, is sent only over HTTPS to that host, and is masked like a secret. The assistant can neither
+  read nor set it.
+</p>`
+      },
+      {
+        id: 'assistant-unattended-repair',
+        title: 'Unattended Repair',
+        content: `
+<p>
+  A failing nightly test can arrive as a pull request in the morning. When a
+  <strong>scheduled</strong> or <strong>Git-webhook-triggered</strong> run of a repository fails, and
+  repair is switched on for that repository, the assistant tries to repair the test with nobody present.
+</p>
+<h4>Switching it on</h4>
+<ol>
+  <li>An administrator switches on the flag <code>assistantUnattendedRepair</code> (and the Assistant,
+      test building and an opted-in provider must be available).</li>
+  <li>The repository needs a <strong>target map</strong>.</li>
+  <li>An editor of the repository opens <strong>Repositories &gt; Hosting</strong> and clicks
+      <strong>Switch on (as me)</strong>. Repairs then act with that person's rights; any editor can switch
+      it off. If that person is deactivated or loses the Editor role, repairs are refused and the refusal
+      is audited, while the switch stays on and shows whom it acts as.</li>
+</ol>
+<h4>What it may do (the envelope)</h4>
+<p>
+  Reading actions, the workspace file tools of this repository, a dry run, a headless session on the
+  server against a mapped target, and runs of the workspace. That set is fixed in code.
+</p>
+<h4>What it never does</h4>
+<ul>
+  <li>It never merges and never changes the shared working copy.</li>
+  <li>It proposes nothing for approval, installs no package, changes no environment and touches no
+      other repository; it reports instead.</li>
+  <li>Before any run, the change is checked: no added or changed Library, Resource or Variables
+      import, no keyword that evaluates expressions or runs code (such as <code>Evaluate</code> or
+      <code>Should Be True</code>, or keywords of the Process and OperatingSystem libraries), no inline
+      Python. A change that fails the check ends the repair without a proposal.</li>
+  <li>A run on a repair or assistant branch, a workspace run, or a run repaired already never
+      starts another repair.</li>
+</ul>
+<h4>Verdicts and results</h4>
+<ul>
+  <li><strong>Defect of the test</strong> &mdash; proposed only when the last run of the changed test
+      passed the failing tests: as a <strong>pull request</strong>, else as a <strong>pushed branch</strong>
+      with a link, else (no remote) as a change <strong>waiting</strong> in the conversation's workspace,
+      which you accept by asking the assistant.</li>
+  <li><strong>Defect of the application</strong> &mdash; nothing is changed; the conversation says what it found.</li>
+  <li><strong>Cannot repair</strong>, <strong>not proposed</strong> (the changed test did not pass) or
+      <strong>stopped</strong> (a limit, lost rights) &mdash; nothing is proposed; the conversation says why.</li>
+</ul>
+<h4>Limits</h4>
+<p>
+  Tokens per repair (<code>assistant_repair_tokens</code>, 200,000), repairs per repository and day
+  (<code>assistant_repairs_per_repo_day</code>, 3, UTC) and minutes per repair
+  (<code>assistant_repair_minutes</code>, 30). One repair runs at a time on the instance; others wait.
+</p>
+<h4>Where the result arrives</h4>
+<ul>
+  <li>A notification <em>Unattended repair ended</em> in your open browser.</li>
+  <li>The conversation, stored as yours and marked <strong>Unattended</strong>: read what it did and
+      continue it yourself.</li>
+  <li>The webhook event <code>repair.finished</code> with the link, and the Audit Log
+      (<code>repair_started</code>, <code>repair_refused</code>, <code>repair_finished</code>, each tool call).</li>
+</ul>
+<p>
+  <strong>Limit:</strong> the change check is static. It cannot see a keyword name assembled at run
+  time and passed to a user keyword that already existed; the whole-run guard and the person who
+  reviews the pull request are the remaining safeguards.
+</p>`
+      },
+      {
+        id: 'assistant-autonomous-building',
+        title: 'Autonomous Building',
+        content: `
+<p>
+  Building a test takes many approvals: the session, every run of the changed test. With
+  <strong>autonomous building</strong> switched on for one conversation, the assistant builds the test
+  on its own and asks you once, on the diff.
+</p>
+<h4>What runs without asking</h4>
+<ul>
+  <li>Starting and ending a session on a target of the repository's target map, its steps and observations.</li>
+  <li>Writing files of the workspace, dry runs, showing the diff.</li>
+  <li>Runs of the workspace, after the change check of the unattended repair: no added import, no keyword
+      that evaluates expressions or runs code, files or processes, no keyword chosen at run time, no inline
+      Python. A change that fails the check is not run: its run waits for your approval, and the card says why.
+      In a session, a step with such a keyword is refused.</li>
+  <li>A plan whose steps all belong to this list.</li>
+</ul>
+<p>
+  Every other check still holds: the target map, masking of secrets, the allowed file types, the budgets,
+  the steps per answer, the session limit and the roles. Such an action shows in the conversation as
+  <em>Done automatically</em> and is in the Audit Log as approved by you, automatically.
+</p>
+<h4>What still asks, always</h4>
+<ul>
+  <li>Accepting the workspace into the project and publishing it as a pull request.</li>
+  <li>Everything irreversible, and every other action: settings, webhooks, repositories, environments,
+      package installs, runs of the repository itself.</li>
+</ul>
+<p>
+  So the result is a finished test whose last run passed, in the workspace; you read the diff and approve it once.
+  RoboScope checks this itself: in this mode the assistant cannot propose the accept before a run of exactly this
+  change has passed, and the card warns when the tests check less than before.
+</p>
+<h4>Repairing a failed run</h4>
+<p>
+  A failed run has the button <strong>Repair automatically</strong>. It opens a conversation in which the assistant
+  finds the cause, changes the test in its workspace and runs it until it passes. The first repair in a project also asks
+  for the target map: the addresses its tests may open.
+</p>
+<h4>Switching it on and off</h4>
+<ul>
+  <li>An administrator switches on the flag <code>assistantAutonomousBuilding</code> (test building must be on
+      too). The role needed is set by <code>features.assistantAutonomousBuilding.role</code> (default
+      <strong>Editor</strong>).</li>
+  <li>Tick <strong>Auto mode</strong> at the prompt, on the start page or in a conversation. Every new
+      conversation starts with it off; the assistant itself can never switch it.</li>
+  <li>While it is on, a notice stays above the prompt with <strong>Switch off</strong>: from the next action on
+      it asks again. <strong>Stop</strong> ends the answer as always.</li>
+</ul>
+<p>
+  <strong>Limit:</strong> the change check is static (see <em>Unattended Repair</em>); the whole-run guard and
+  your reading of the diff before you accept it are the remaining safeguards.
+</p>`
+      },
+      {
+        id: 'assistant-recording-desktop',
+        title: 'Recording in the Chat and Driving Windows Programs',
+        content: `
+<h4>Record a test in the chat</h4>
+<ol>
+  <li>Write, for example: <em>Record a test of the login in the project Shop.</em> For a Windows program, name the
+      program.</li>
+  <li>Click <strong>Start recording</strong> on the card and do what the test should do. The steps appear on the card;
+      remove the ones you do not need with ×.</li>
+  <li>Click <strong>Stop and save</strong>. The recording is in the conversation's workspace, not in the project yet. The
+      assistant runs it and repairs it until it passes.</li>
+</ol>
+<p>The assistant can only offer a recording, never start one.</p>
+<h4>Let the assistant drive Windows programs</h4>
+<p>
+  The assistant can drive a Windows program on the computer RoboScope runs on, with its mouse and keyboard. It needs:
+</p>
+<ul>
+  <li>The flag <code>assistantDesktop</code>, switched on by an administrator (test building must be on too).</li>
+  <li>The program in the target map, under <strong>Windows programs</strong>. Shells and interpreters are not allowed.</li>
+  <li><code>robotframework-platynui</code> in the project's environment. If it is missing, the assistant proposes to install it.</li>
+  <li>Your approval of each session in a browser on that computer, in auto mode too.</li>
+</ul>
+<p>
+  While the session lives, a notice above the prompt says so, with a button to <strong>End</strong> it. The assistant
+  reaches only the listed programs and never reads what a password field holds. While the screen is locked, Windows takes
+  no clicks or keys.
+</p>
+<h4>Accept everything at once</h4>
+<ul>
+  <li><strong>Accept all</strong> appears when more than one action waits, and approves all that are shown. It says how
+      many of them cannot be undone.</li>
+  <li><strong>Always accept passed changes at once</strong> is a checkbox of the auto mode. A change then goes into the
+      project without a click when its last run passed and its tests check no less than before. Otherwise the assistant asks
+      as before. Publishing and everything else always asks.</li>
+</ul>`
+      },
+      {
+        id: 'assistant-webhooks',
+        title: 'Webhook Actions in the Chat',
+        content: `
+<p>
+  A webhook sends run data outside the instance, so creating, changing, deleting and testing webhooks
+  through the chat is off until an administrator switches on <code>assistantWebhooks</code>. The role
+  needed is set by <code>features.assistantWebhooks.role</code> (default <strong>Admin</strong>).
+</p>
+<ul>
+  <li>While it is off, or your role is below the floor, the assistant says so and links
+      <strong>Settings &gt; Webhooks</strong>, where you can do it yourself. A refusal below the floor is audited.</li>
+  <li>While it is on, each webhook action is irreversible and needs its own approval.</li>
+  <li>The signing secret is never set through the chat; the card warns that the webhook sends
+      unsigned until you set one in the webhook view.</li>
+</ul>`
+      },
+      {
+        id: 'assistant-admin',
+        title: 'Administration: Flags, Limits and Providers',
+        content: `
+<p>
+  Every part of the Assistant is behind a feature flag that is <strong>off</strong> after installation
+  or upgrade. Set them under <strong>Settings &gt; AI &amp; Assistant</strong>, where each switch is followed by its role floor and limits, or
+  lock them with an environment variable (see <em>Feature Governance</em>).
+</p>
+<table>
+  <thead><tr><th>Flag</th><th>Environment variable</th><th>Role floor (default)</th><th>Switches on</th></tr></thead>
+  <tbody>
+    <tr><td><code>assistant</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT</code></td><td><code>features.assistant.role</code> (viewer)</td><td>The prompt, the conversations and the actions of the application</td></tr>
+    <tr><td><code>assistantWebhooks</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_WEBHOOKS</code></td><td><code>features.assistantWebhooks.role</code> (admin)</td><td>Webhook actions in the chat</td></tr>
+    <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Sessions on the server and in the browser, dry runs and runs of the workspace</td></tr>
+    <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>none; the per-repository switch needs an editor</td><td>Unattended repair</td></tr>
+    <tr><td><code>assistantAutonomousBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_AUTONOMOUS_BUILDING</code></td><td><code>features.assistantAutonomousBuilding.role</code> (editor)</td><td>Autonomous building in a conversation: sessions and runs of the workspace without an approval each</td></tr>
+    <tr><td><code>assistantDesktop</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_DESKTOP</code></td><td>none; each session needs an approval on that computer</td><td>Sessions on the desktop: the assistant drives a Windows program of the target map</td></tr>
+  </tbody>
+</table>
+<p>
+  A role floor that is not a valid role closes the function. Each action still checks its own role
+  (for example Editor on the repository to accept a diff).
+</p>
+<h4>Budgets and limits (category <code>ai</code>)</h4>
+<table>
+  <thead><tr><th>Setting</th><th>Default</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>assistant_tokens_per_conversation</code></td><td>200000</td><td>Token budget of one conversation (0 = no limit)</td></tr>
+    <tr><td><code>assistant_tokens_per_user_day</code></td><td>1000000</td><td>Tokens per user and day, UTC (0 = no limit)</td></tr>
+    <tr><td><code>assistant_steps_per_answer</code></td><td>40</td><td>Model calls per answer before the assistant stops</td></tr>
+    <tr><td><code>assistant_sessions_max</code></td><td>3</td><td>Sessions at the same time on the whole instance</td></tr>
+    <tr><td><code>assistant_session_idle_minutes</code></td><td>15</td><td>Minutes after which an unused session ends</td></tr>
+    <tr><td><code>assistant_repair_tokens</code></td><td>200000</td><td>Token budget of one unattended repair</td></tr>
+    <tr><td><code>assistant_repairs_per_repo_day</code></td><td>3</td><td>Unattended repairs per repository and day, UTC</td></tr>
+    <tr><td><code>assistant_repair_minutes</code></td><td>30</td><td>Minutes after which a repair ends</td></tr>
+  </tbody>
+</table>
+<h4>Providers</h4>
+<ul>
+  <li>The model provider is an outbound destination. Under <strong>Settings &gt; AI &amp; Assistant</strong>
+      an administrator opts each provider in (<em>The assistant may send conversations to this provider</em>).
+      Without an opted-in provider the Assistant is off.</li>
+  <li>Only a model that can call tools can drive the Assistant; mark it (<em>Model can call tools</em>).
+      A local model behind Ollama or an OpenAI-compatible endpoint keeps the conversation in your network.</li>
+  <li>Outbound calls honour <code>INSECURE_TLS</code>. The same tab shows token usage per user.</li>
+</ul>
+<h4>One process</h4>
+<p>
+  RoboScope runs as exactly <strong>one server process</strong>: start uvicorn without <code>--workers</code>
+  (or with <code>--workers 1</code>) and one instance per database. Background work, notifications and
+  browser sessions live in that process. A conversation that is stuck frees itself after three minutes.
+</p>`
+      }
+    ]
+  },
+
   // ─── 3. Repositories ──────────────────────────────────────────────
   {
     id: 'repositories',
@@ -248,6 +725,11 @@ const en: DocsContent = [
   The clone operation runs as a background task, so you will see a <code>pending</code>
   status until it completes. Once the clone is finished, the repository becomes available
   in the Explorer and Execution views.
+</p>
+<p>
+  The name becomes the folder of the clone, so it must be a plain folder name: no <code>/</code> or
+  <code>..</code>, none of <code>* ? " &lt; &gt; |</code>. A name whose folder another repository already
+  uses (also differing only in upper and lower case) is refused.
 </p>`,
         tip: 'For private repositories over HTTPS, include credentials in the URL or configure SSH keys on the server.'
       },
@@ -459,6 +941,46 @@ const en: DocsContent = [
   report files), schedules, recordings and statistics are deleted as well. While one of its
   runs is pending or running, the repository cannot be deleted: cancel the run first.
 </p>`
+      },
+      {
+        id: 'target-map',
+        title: 'Target Map',
+        content: `
+<p>
+  The <strong>target map</strong> records the applications (targets) that sessions and guarded runs
+  may touch. It is the file <code>targets.toml</code> in the repository's root, the same file the
+  harness CLI and outside coding agents read. Click <strong>Target map</strong> on a repository to
+  edit it in a form; no file format knowledge is needed.
+</p>
+<h4>Fields per target</h4>
+<ul>
+  <li><strong>Name</strong> &mdash; letters, digits, <code>_</code> and <code>-</code>.</li>
+  <li><strong>Technology</strong> (<code>web</code>, <code>database</code>, <code>api</code>, &hellip;),
+      <strong>Library</strong> and <strong>Access approach</strong>.</li>
+  <li><strong>Allowed addresses</strong>, one per line: <code>host</code>, <code>host:port</code> or a URL;
+      <code>*</code> matches within one part of a host name (<code>*.shop.test</code>); <code>file:PATH</code>
+      names an SQLite file in the repository.</li>
+  <li><strong>Secret names</strong> &mdash; only the <em>names</em> of environment variables, never their
+      values. Set the values as secret variables of the environment the tests run in.</li>
+  <li><strong>Allow writing statements</strong> &mdash; for a database target, e.g. for clean-up.</li>
+</ul>
+<p>
+  <strong>Save</strong> (Editor role on the repository; others can read the form) validates the whole map with
+  the harness's own loader and writes it into the working copy as an uncommitted change, like an edit in
+  the Explorer. An invalid map is refused with the reason (for example
+  <em>shop.addresses: 'http://' is not an address</em>) and nothing is written. Comments in a hand-written
+  file are not kept; the form warns before it saves such a file, and editing targets.toml in the Explorer keeps them. When the assistant proposes to replace the map, that is approved on its own.
+</p>
+<h4>What a map does to runs</h4>
+<ul>
+  <li>While a repository has a target map, its runs are <strong>guarded</strong>: before a library keyword
+      runs, the address it touches is checked against the map; a keyword that reaches an address not listed
+      ends the run, naming keyword and address. Without a map, runs are not guarded.</li>
+  <li>The <strong>Docker</strong> runner refuses a run whose directory holds a target map (the container
+      cannot load the guard); use the subprocess runner.</li>
+  <li>Sessions of the assistant need a target map and stay within it; so does unattended repair.</li>
+</ul>`,
+        tip: 'Adding the first target turns the run guard on for the repository: list every address your existing tests reach, or their runs end refused.'
       }
     ]
   },
@@ -488,6 +1010,9 @@ const en: DocsContent = [
 <p>
   A <strong>repository selector</strong> dropdown at the top lets you switch between
   registered repositories without leaving the Explorer.
+</p>
+<p>
+  Git's own <code>.git</code> folder is never listed and can be neither read nor written through the Explorer.
 </p>
 <h4>Localhost Features</h4>
 <p>
@@ -622,6 +1147,9 @@ const en: DocsContent = [
   vertically to the left of the Start node, connected by a dashed edge.
 </p>
 <p>
+  Click the <strong>Start</strong> node to rename the test case or keyword and to add settings.
+</p>
+<p>
   Each side note shows a label like <code>[Tags]</code> and a short italic preview
   of the value (multi-line documentation is clamped to two lines so a long
   <code>[Documentation]</code> can&rsquo;t crowd the next side note below).
@@ -742,7 +1270,46 @@ const en: DocsContent = [
   <li>Stop the recording &mdash; RoboScope generates a <code>.robot</code> file</li>
   <li>Review, edit, and save the generated test into your project</li>
 </ol>`,
-        tip: 'The in-app recorder works without any browser extension. The Chrome extension is useful when you need to record in a browser where you are already logged in.'
+        tip: 'The in-app recorder works without any browser extension. It opens the Chromium of one of your test environments, or an installed Chrome or Edge. The Chrome extension is useful when you need to record in a browser where you are already logged in.'
+      },
+      {
+        id: 'recorder-checks',
+        title: 'Checks and Passwords',
+        content: `
+<p>Right-click an element in the recorder browser to add a step that no mouse gesture can express:</p>
+<ul>
+  <li><strong>Check</strong> &mdash; the text is or contains something, the element is visible, a box is checked. The current text is suggested; change it if needed.</li>
+  <li><strong>Wait</strong> &mdash; until the element is gone, or until the page has loaded.</li>
+  <li><strong>Do</strong> &mdash; move the mouse here, scroll to the element, press a key, take a screenshot.</li>
+</ul>
+<h4>Passwords</h4>
+<p>What you type into a password field is <strong>never recorded</strong>. The test contains <code>Type Secret    …    %PASSWORD</code>: add a variable named <code>PASSWORD</code> to the environment (Environments &gt; Variables) and mark it as secret. Every password field of a recording uses this name; give each its own name in the editor if they differ.</p>`,
+        tip: 'A test without a check only proves that the page could be used, not that it shows the right thing.'
+      },
+      {
+        id: 'recorder-desktop',
+        title: 'Recording a Windows application',
+        content: `
+<p>Choose <em>Desktop (Windows)</em> in the launcher to record a Windows program instead of a web page. RoboScope finds the elements with <strong>PlatynUI</strong> and writes a test for its library.</p>
+<ul>
+  <li><strong>Program</strong> is started and recorded alone, e.g. <code>notepad.exe</code>. Leave it blank to record every window except your browser.</li>
+  <li>Clicks (left, right, double), the mouse wheel, text and shortcuts such as <code>&lt;Ctrl+S&gt;</code> are recorded. Dragging is not.</li>
+  <li><strong>Passwords are never recorded.</strong> The test types <code>%{PASSWORD}</code>: set this environment variable for the run.</li>
+  <li>It works only in a browser on the computer that runs RoboScope, under Windows: the recording sees that computer\'s mouse and keyboard. Programs run as administrator cannot be recorded.</li>
+</ul>
+<h4>Running the recorded test</h4>
+<p>The environment needs <code>robotframework-platynui</code> (Environments &gt; Packages, or the library check). RoboScope installs the version that fits the recorder; it is a pre-release and needs Python 3.12. The test moves the real mouse, so the desktop must be unlocked and nobody should use it meanwhile.</p>
+<pre><code>*** Settings ***
+Library           PlatynUI.BareMetal
+Library           Process
+
+*** Test Cases ***
+Recording 21
+    [Teardown]    Terminate All Processes    kill=True
+    Start Process    notepad.exe
+    Pointer Click    /app:Application[@Name="notepad"]//Edit[@Id="15"]
+    Keyboard Type    /app:Application[@Name="notepad"]//Edit[@Id="15"]    Hello</code></pre>`,
+        tip: 'Wait for “Recording — use the application” before you start; steps before that are not recorded.'
       },
       {
         id: 'recorder-anatomy',
@@ -1212,6 +1779,50 @@ Recording 21
   <strong>Run now</strong> (&#9889;) starts a run from a schedule immediately, even when it is paused, and does not
   change its next scheduled time. It requires the <strong>Runner</strong> role or above on the repository;
   creating and editing schedules requires <strong>Editor</strong>.
+</p>`
+      },
+      {
+        id: 'secret-masking',
+        title: 'Masking of Secret Values',
+        content: `
+<p>
+  The values of environment variables marked <strong>secret</strong> (from four characters on) and the
+  repositories' hosting tokens are replaced by <code>***</code> wherever a run's results can be read:
+</p>
+<ul>
+  <li>After a run, subprocess or Docker, in every text file of its output and in its file names (a
+      screenshot named after a secret is renamed, and the log's reference to it follows);
+      <code>output.xml</code>, <code>log.html</code> and <code>report.html</code> are produced again
+      from the masked output, and the results stored for reports and statistics come from it.</li>
+  <li>In the run and report views, downloads and exports, also for runs stored earlier.</li>
+  <li>In the <strong>live output</strong> of a running test, before it reaches a browser.</li>
+</ul>
+<p>
+  Reading a run's output needs the read role on its repository.
+</p>
+<h4>Limits</h4>
+<ul>
+  <li>The content of screenshots and other binary files is not masked: a secret visible on a page
+      stays in the image (no text recognition is done). Keep secrets off the screen when a test takes
+      a screenshot, for example by taking it before a password is typed. A file whose masked name
+      cannot be given (taken by another file, or on Windows, where <code>*</code> is not allowed in
+      names) is removed instead of renamed.</li>
+  <li>Output stored before this version, or before a variable was marked secret, is masked on the way
+      out; to mask it at rest (including the compressed data inside <code>log.html</code>), an
+      administrator calls <code>POST /api/v1/audit/masking/run</code>.</li>
+  <li>A file the Docker container left in a folder the server cannot write is masked only on the way out.</li>
+  <li>Only the stored value itself is recognised: a secret shorter than four characters, encoded
+      (for example Base64), split or transformed by the test is not masked, nor is a value in a
+      variable that is not marked secret.</li>
+</ul>
+<p>
+  The <strong>Assistant</strong> masks more widely before anything reaches the model or the stored
+  conversation: every secret of the instance (all environments, webhook signing secrets, provider keys,
+  hosting tokens) and credentials inside URLs. A run, dry run or session the Assistant starts gets only
+  what it needs of the server's environment (PATH, HOME, locale, the insecure-TLS variables) and the
+  environment's variables (set a proxy such as <code>HTTPS_PROXY</code> there: the server's is not
+  passed on); an ordinary run never gets RoboScope's <code>SECRET_KEY</code> or
+  <code>DATABASE_URL</code>.
 </p>`
       }
     ]
@@ -1836,6 +2447,9 @@ Login Works
 <p>
   To create a new Python virtual environment:
 </p>
+<p>
+  If a project has no environment yet, its editor shows <strong>Set up environment automatically</strong>: one click creates the default environment with Robot Framework and the most important libraries and assigns it to the project.
+</p>
 <ol>
   <li>Click <strong>New Environment</strong> on the Environments page.</li>
   <li>Enter a <strong>Name</strong> for the environment (e.g., <code>rf7-selenium</code>).</li>
@@ -2068,6 +2682,15 @@ Login Works
   Non-admin users will not see the Settings entry in the sidebar navigation.
   Attempting to access the settings URL directly with insufficient permissions
   results in a redirect to the Dashboard.
+</p>
+<h4>How settings are shown</h4>
+<p>
+  The <strong>General</strong> and <strong>AI &amp; Assistant</strong> tabs group the settings by topic: each
+  feature switch comes first, followed by what depends on it (who may use it, its limits); the switches that
+  load code into runs are last. Every setting has a name and a short description; its technical key (for example
+  <code>features.assistant</code>) stands small underneath, because the API and this documentation use it. A
+  feature switch also names its environment variable (for example <code>ROBOSCOPE_FEATURE_ASSISTANT</code>); a
+  switch set that way cannot be changed here. <em>Who may …</em> settings are role pickers.
 </p>`
       },
       {
@@ -2221,7 +2844,7 @@ Login Works
   <li>Enter an optional <strong>secret</strong> for HMAC-SHA256 payload signing.</li>
   <li>Select the <strong>events</strong> you want to subscribe to:
     <code>run.started</code>, <code>run.passed</code>, <code>run.failed</code>,
-    <code>run.error</code>, <code>run.cancelled</code>, <code>run.timeout</code>.
+    <code>run.error</code>, <code>run.cancelled</code>, <code>run.timeout</code>, <code>repair.finished</code>.
   </li>
   <li>Click <strong>Save</strong>.</li>
 </ol>
@@ -2489,7 +3112,7 @@ Login Works
 </p>
 <h4>How to disable it</h4>
 <ul>
-  <li><strong>From the UI</strong> &mdash; under <strong>Settings &gt; General &gt; features</strong>, set <code>features.packageManagement</code> to <em>No</em>.</li>
+  <li><strong>From the UI</strong> &mdash; under <strong>Settings &gt; General &gt; Package management</strong>, switch off <em>Allow package management</em> (<code>features.packageManagement</code>).</li>
   <li><strong>From the deployment</strong> (hard lock) &mdash; set the environment variable <code>ROBOSCOPE_FEATURE_PACKAGE_MANAGEMENT=false</code> on the server. This wins over the in-app toggle and shows it as 🔒 locked (non-editable). Changing an environment variable takes effect on the next restart.</li>
 </ul>
 <p>
@@ -2511,10 +3134,10 @@ Login Works
     ]
   },
 
-  // ─── 10. AI & Generation ──────────────────────────────────────────
+  // ─── 10. AI & Assistant ──────────────────────────────────────────
   {
     id: 'ai-generation',
-    title: 'AI & Generation',
+    title: 'AI & Assistant',
     icon: '🤖',
     subsections: [
       {
@@ -2526,18 +3149,13 @@ Login Works
   AI-powered features for Robot Framework test development:
 </p>
 <ul>
-  <li><strong>Spec-to-Robot Generation</strong> &mdash; Write a <code>.roboscope</code> YAML specification
-      and let the LLM generate a complete <code>.robot</code> test file from it.</li>
-  <li><strong>Robot-to-Spec Extraction</strong> &mdash; Reverse-engineer a <code>.roboscope</code>
-      specification from an existing <code>.robot</code> file.</li>
+  <li><strong>The Assistant</strong> &mdash; Work with the application, and build and repair tests, in a conversation; see the <em>Assistant</em> chapter.</li>
   <li><strong>AI Failure Analysis</strong> &mdash; Automatically analyze test failures in reports
       to identify root causes and suggest fixes.</li>
-  <li><strong>Drift Detection</strong> &mdash; Detect when a <code>.robot</code> file has been
-      manually modified after generation, so you can re-generate from the updated spec.</li>
 </ul>
 <p>
   All AI features require at least one <strong>LLM provider</strong> to be configured in
-  <strong>Settings &gt; AI &amp; Generation</strong>.
+  <strong>Settings &gt; AI &amp; Assistant</strong>.
 </p>`
       },
       {
@@ -2545,7 +3163,7 @@ Login Works
         title: 'Configuring LLM Providers',
         content: `
 <p>
-  Navigate to <strong>Settings &gt; AI &amp; Generation</strong> (Admin role required)
+  Navigate to <strong>Settings &gt; AI &amp; Assistant</strong> (Admin role required)
   and click <strong>Add Provider</strong>. RoboScope supports four provider types:
 </p>
 <table>
@@ -2605,7 +3223,7 @@ Login Works
   <li><strong>Verify it&rsquo;s running</strong> &mdash; Run <code>ollama list</code> to see
       your installed models. The Ollama API should be accessible at
       <code>http://localhost:11434</code>.</li>
-  <li><strong>Add provider in RoboScope</strong> &mdash; Go to Settings &gt; AI &amp; Generation,
+  <li><strong>Add provider in RoboScope</strong> &mdash; Go to Settings &gt; AI &amp; Assistant,
       click Add Provider:
       <ul>
         <li><strong>Provider Type:</strong> Ollama (Local)</li>
@@ -2629,51 +3247,22 @@ Login Works
       especially on machines without a GPU. Generation can take 30&ndash;120 seconds
       for complex specifications.</li>
 </ul>`,
-        tip: 'For best results with code generation, use models with at least 7B parameters (e.g., mistral, llama3.1). Smaller models may produce incomplete or incorrect Robot Framework syntax.'
+        tip: 'For best results, use models with at least 7B parameters (e.g., mistral, llama3.1). Smaller models may produce incomplete or incorrect Robot Framework syntax.'
       },
       {
-        id: 'ai-spec-generation',
-        title: 'Generating Tests from Specifications',
+        id: 'ai-tests-in-chat',
+        title: 'The Generate Dialog Is Gone',
         content: `
 <p>
-  The <code>.roboscope</code> format is a YAML-based test specification that describes
-  tests in natural language. The LLM translates these into executable
-  <code>.robot</code> files.
+  The single-prompt generation has been <strong>removed</strong>: the <strong>Generate</strong> and
+  <strong>Extract Spec</strong> dialogs of the Explorer and the
+  endpoints behind them no longer exist. Tests are built in a conversation with the
+  <strong>Assistant</strong>, which looks at the real application, shows each change as a diff and writes
+  nothing into the project without your approval (see <em>Building and Repairing Tests in the Chat</em>).
 </p>
-<h4>Workflow</h4>
-<ol>
-  <li>In the <strong>Explorer</strong>, create or open a <code>.roboscope</code> file.
-      Use the <strong>Visual Editor</strong> tab to fill in metadata, libraries,
-      test sets, and test cases, or edit the YAML directly.</li>
-  <li>Click <strong>Generate</strong> in the toolbar.</li>
-  <li>Select an LLM provider (or use the default) and click <strong>Generate</strong>.</li>
-  <li>Review the generated <code>.robot</code> code in the <strong>Diff Preview</strong>.</li>
-  <li>Click <strong>Accept &amp; Write File</strong> to save, or <strong>Discard</strong>
-      to reject the result.</li>
-</ol>
 <p>
-  After accepting, RoboScope stores a generation hash for drift detection.
-  If you later edit the <code>.robot</code> file manually, the drift indicator
-  warns you that it has diverged from the specification.
-</p>`
-      },
-      {
-        id: 'ai-reverse-extract',
-        title: 'Extracting Specifications from Robot Files',
-        content: `
-<p>
-  For existing <code>.robot</code> files that don&rsquo;t have a specification yet,
-  use <strong>Extract Spec</strong>:
-</p>
-<ol>
-  <li>Open a <code>.robot</code> file in the Explorer.</li>
-  <li>Click <strong>Extract Spec</strong> in the toolbar.</li>
-  <li>The LLM reverse-engineers a <code>.roboscope</code> YAML specification.</li>
-  <li>Review and accept the result.</li>
-</ol>
-<p>
-  This is useful for bringing existing test suites under specification-driven
-  management, or for generating documentation from code.
+  What stays: AI failure analysis and its patch suggestions, provider management, keyword knowledge,
+  the <code>.roboscope</code> spec editor and the Xray bridge. Old generation jobs remain readable.
 </p>`
       }
     ]
@@ -2883,6 +3472,36 @@ Login Works
   The full API documentation with all endpoints, parameters, and response
   formats is available in the interactive <strong>Swagger UI</strong> at
   <code>/api/v1/docs</code>.
+</p>`
+      },
+      {
+        id: 'harness-cli',
+        title: 'Harness CLI for Your Own Coding Agent',
+        content: `
+<p>
+  If you work with a coding agent of your own (Claude Code, GitHub Copilot, Cursor, Codex), the
+  harness gives it what the Assistant uses inside RoboScope, as a command line tool
+  <code>roboscope</code> in the package <code>robotframework-roboscope</code>:
+</p>
+<pre><code>pip install robotframework-roboscope</code></pre>
+<p>
+  The package is published on PyPI from the next CLI release on; until it is available there, install
+  the wheel from the <code>wheels/</code> folder of the RoboScope distribution. Install it into the test
+  project's own Python environment (Python 3.11+, Robot Framework 7.1+), then run
+  <code>roboscope skill</code> in the project's root: it writes the agent instructions as a Claude Code
+  skill and as a section of <code>AGENTS.md</code>.
+</p>
+<ul>
+  <li><code>roboscope targets</code>, <code>facts</code> &mdash; the target map and the facts of your setup.</li>
+  <li><code>roboscope session start</code>, <code>step</code>, <code>observe</code> &mdash; single keywords
+      against the target, and a page digest with verified locators.</li>
+  <li><code>roboscope keywords</code>, <code>run</code>, <code>failures</code> &mdash; keyword search, run and
+      dry run with a failure digest.</li>
+</ul>
+<p>
+  Every step and every run stays within the target map, secrets stay names (<code>%{NAME}</code>) and
+  print as <code>***</code>. The CLI makes no model calls and sends no telemetry. In <strong>server
+  mode</strong> it uses this RoboScope server's team environments and runs.
 </p>`
       }
     ]

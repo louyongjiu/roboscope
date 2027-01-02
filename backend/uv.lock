@@ -1,11 +1,12 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
     "python_full_version == '3.14.*' and sys_platform == 'win32'",
     "python_full_version == '3.14.*' and sys_platform != 'win32'",
-    "python_full_version < '3.14' and sys_platform == 'win32'",
+    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'win32'",
+    "python_full_version < '3.12' and sys_platform == 'win32'",
     "python_full_version < '3.14' and sys_platform != 'win32'",
 ]
 
@@ -1251,7 +1252,7 @@ name = "importlib-metadata"
 version = "9.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "zipp", marker = "python_full_version < '3.14'" },
+    { name = "zipp" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6f/7e/1e7e8dc30634b93ebb3d58a3dea569ad146e656218d3960ab04f62047b29/importlib_metadata-9.0.1.tar.gz", hash = "sha256:ab830580bc0ef3db61ce8fae716389e5462b67e033018bab6d8f80ef17172f99", size = 59124, upload-time = "2026-08-28T15:30:34.646Z" }
 wheels = [
@@ -2160,6 +2161,15 @@ wheels = [
 ]
 
 [[package]]
+name = "platynui-native"
+version = "0.14.0.dev93"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/38/92/788e5a9c51d87fbf97b907753c3e8b27b94533f186490dd60ef71793f4c4/platynui_native-0.14.0.dev93-cp312-abi3-win_amd64.whl", hash = "sha256:94d594a640729e049a90994f3b05ef9621942f5d3291e3ef28fe4b87db48a092", size = 3184833, upload-time = "2026-12-15T01:32:11.378Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/1a/601bcc751844005165789954650969eaa664229a9b98bf178568699e0b41/platynui_native-0.14.0.dev93-cp312-abi3-win_arm64.whl", hash = "sha256:f0207b719ef45e83f5a1f0f60baf572d0f5d328d3810c90f5cbe866eb762ebf5", size = 2987793, upload-time = "2026-12-15T01:32:12.857Z" },
+]
+
+[[package]]
 name = "playwright"
 version = "1.63.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2744,7 +2754,7 @@ wheels = [
 
 [[package]]
 name = "rf-mcp"
-version = "0.35.0"
+version = "0.36.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beautifulsoup4" },
@@ -2756,9 +2766,9 @@ dependencies = [
     { name = "robotframework" },
     { name = "tomlkit" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/85/03/2f762b4ebf4c2f88d22e8a79da74acce7680e44e120a778357c2dcde6c9a/rf_mcp-0.35.0.tar.gz", hash = "sha256:566593c7e63ccb5aedebf4902ebfeb20ad8ed55f46139a06c4e018b2ce2ae42d", size = 881039, upload-time = "2026-07-24T12:21:42.275Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bb/20/c0aa6ac66a556782e6410e80738b2833ed365e121e0b41b6d76854a833b8/rf_mcp-0.36.0.tar.gz", hash = "sha256:d3d8c19a24836edd480915b3a3311b4bd9bdf821be683eaf5b792f5a27fa96ab", size = 920737, upload-time = "2026-09-26T15:26:56.177Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/21/47/1484bd014e7cbef74998357467de060e2b84cd1ebe2225c8a4f125d5778a/rf_mcp-0.35.0-py3-none-any.whl", hash = "sha256:4cef69b3e4e357dce5467a53635d02875cea3851b0c05a90f2e3e2d6166dfb12", size = 946488, upload-time = "2026-07-24T12:21:40.638Z" },
+    { url = "https://files.pythonhosted.org/packages/53/f9/55525ca19399b45083af4b0ddbc34a107c5c5ff156e16c6d53920e97d414/rf_mcp-0.36.0-py3-none-any.whl", hash = "sha256:bf11451cb94ba51192551cd6bb89f49d5fdf0f60cf764857c8bdd5cf6bd6f203", size = 984030, upload-time = "2026-09-26T15:26:53.213Z" },
 ]
 
 [[package]]
@@ -2789,7 +2799,7 @@ wheels = [
 
 [[package]]
 name = "roboscope-backend"
-version = "0.16.1"
+version = "0.18.5"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
@@ -2804,6 +2814,7 @@ dependencies = [
     { name = "gitpython" },
     { name = "greenlet" },
     { name = "httpx" },
+    { name = "platynui-native", marker = "python_full_version >= '3.12' and sys_platform == 'win32'" },
     { name = "playwright" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -2815,6 +2826,7 @@ dependencies = [
     { name = "rf-mcp" },
     { name = "robotframework" },
     { name = "robotframework-datadriver" },
+    { name = "robotframework-roboscope" },
     { name = "robotframework-roboscopeheal" },
     { name = "robotframework-roboview" },
     { name = "slowapi" },
@@ -2869,6 +2881,7 @@ requires-dist = [
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.28.0" },
     { name = "mutmut", marker = "extra == 'dev'", specifier = ">=2.5,<3" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13.0" },
+    { name = "platynui-native", marker = "python_full_version >= '3.12' and sys_platform == 'win32'", specifier = "==0.14.0.dev93" },
     { name = "playwright", specifier = ">=1.49.0" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.0.0" },
     { name = "psycopg2-binary", marker = "extra == 'postgres'", specifier = ">=2.9.9" },
@@ -2889,6 +2902,7 @@ requires-dist = [
     { name = "roboscope-backend", extras = ["postgres", "docker"], marker = "extra == 'all'" },
     { name = "robotframework", specifier = ">=7.1" },
     { name = "robotframework-datadriver", specifier = ">=1.11,<2" },
+    { name = "robotframework-roboscope", editable = "../cli" },
     { name = "robotframework-roboscopeheal", editable = "vendor/robotframework-roboscopeheal" },
     { name = "robotframework-roboview", specifier = ">=0.0.4" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.8.0" },
@@ -2944,8 +2958,27 @@ wheels = [
 ]
 
 [[package]]
+name = "robotframework-roboscope"
+version = "0.1.0"
+source = { editable = "../cli" }
+dependencies = [
+    { name = "fastmcp" },
+    { name = "pydantic" },
+    { name = "rf-mcp" },
+    { name = "robotframework" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastmcp", specifier = ">=3.0" },
+    { name = "pydantic", specifier = ">=2" },
+    { name = "rf-mcp", specifier = ">=0.36,<0.37" },
+    { name = "robotframework", specifier = ">=7.1" },
+]
+
+[[package]]
 name = "robotframework-roboscopeheal"
-version = "0.2.2"
+version = "0.2.3"
 source = { editable = "vendor/robotframework-roboscopeheal" }
 dependencies = [
     { name = "defusedxml" },
@@ -3142,8 +3175,8 @@ name = "secretstorage"
 version = "3.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cryptography", marker = "python_full_version >= '3.15' or sys_platform != 'win32'" },
-    { name = "jeepney", marker = "python_full_version >= '3.15' or sys_platform != 'win32'" },
+    { name = "cryptography" },
+    { name = "jeepney" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/1c/03/e834bcd866f2f8a49a85eaff47340affa3bfa391ee9912a952a1faa68c7b/secretstorage-3.5.0.tar.gz", hash = "sha256:f04b8e4689cbce351744d5537bf6b1329c6fc68f91fa666f60a380edddcd11be", size = 19884, upload-time = "2025-11-23T19:02:53.191Z" }
 wheels = [

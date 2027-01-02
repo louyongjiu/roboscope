@@ -19,6 +19,9 @@ if "DATABASE_URL" not in os.environ or os.environ.get("_ROBOSCOPE_PYTEST_DB"):
         os.remove(_app_db)
     os.environ["_ROBOSCOPE_PYTEST_DB"] = "1"
     os.environ["DATABASE_URL"] = f"sqlite:///{_app_db}"
+# The lifespan removes the assistant's workspaces of conversations missing from
+# the app's database (the test one): never those of a real ~/.roboscope.
+os.environ.setdefault("WORKSPACE_DIR", f"{tempfile.gettempdir()}/roboscope-pytest-ws-{_worker}")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -31,6 +34,17 @@ from src.database import Base, get_db  # noqa: E402
 from src.main import app  # noqa: E402
 
 TEST_DATABASE_URL = "sqlite:///:memory:"
+
+
+def symlink_or_skip(link, target) -> None:
+    """Create a symbolic link; skip where the user may not (Windows without developer mode)."""
+    try:
+        os.symlink(target, link)
+    except OSError as e:
+        if getattr(e, "winerror", None) != 1314:
+            raise
+        pytest.skip("creating symbolic links needs a privilege on this Windows")
+
 
 # Test tiers (see docs/TESTING.md). Derived from what a test touches, so
 # nobody has to remember a decorator:

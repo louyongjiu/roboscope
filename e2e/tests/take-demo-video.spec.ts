@@ -64,7 +64,7 @@ const i18n = {
     kpiCategories: 'Keyword Analytics / Test Quality / Maintenance',
     aiTitle: 'AI-Powered Failure Analysis',
     aiProviders: '4 Providers: OpenAI, Anthropic, Ollama, OpenRouter',
-    aiGenerate: '.roboscope YAML → .robot Generation',
+    aiAnalysis: 'AI failure analysis with patch suggestions',
     enterprise: 'Enterprise-Ready',
     apiTokens: 'API Tokens for CI/CD Integration',
     webhooks: 'Webhooks + Git Push triggers',
@@ -82,7 +82,7 @@ const i18n = {
     btnNewRun: '+ New Run',
     btnStart: 'Start',
     btnDeepAnalysis: 'Deep Analysis',
-    btnAI: 'AI & Generation',
+    btnAI: 'AI & Assistant',
     btnTokens: 'API Tokens',
     btnWebhooks: 'Webhooks',
     btnAudit: 'Audit Log',
@@ -123,7 +123,7 @@ const i18n = {
     kpiCategories: 'Keyword Analytics / Test Quality / Maintenance',
     aiTitle: 'KI-gestützte Fehleranalyse',
     aiProviders: '4 Anbieter: OpenAI, Anthropic, Ollama, OpenRouter',
-    aiGenerate: '.roboscope YAML → .robot Generierung',
+    aiAnalysis: 'KI-Fehleranalyse mit Patch-Vorschlägen',
     enterprise: 'Enterprise-Ready',
     apiTokens: 'API-Tokens für CI/CD-Integration',
     webhooks: 'Webhooks + Git-Push-Trigger',
@@ -141,7 +141,7 @@ const i18n = {
     btnNewRun: '+ Neuer Run',
     btnStart: 'Starten',
     btnDeepAnalysis: 'Tiefenanalyse',
-    btnAI: 'KI & Generierung',
+    btnAI: 'KI & Assistent',
     btnTokens: 'API-Tokens',
     btnWebhooks: 'Webhooks',
     btnAudit: 'Audit-Log',
@@ -210,7 +210,6 @@ async function login(page: import('@playwright/test').Page) {
   await page.evaluate(({ tokens, lang }) => {
     localStorage.setItem('access_token', tokens.access_token);
     localStorage.setItem('refresh_token', tokens.refresh_token);
-    localStorage.setItem('roboscope_tour_completed', 'true');
     localStorage.setItem('lang', lang);
   }, { tokens: body, lang: LANG });
 }
@@ -479,7 +478,7 @@ test.describe('Demo Video Recording', () => {
     if (await aiTab.isVisible({ timeout: 3000 }).catch(() => false)) { await aiTab.click(); await wait(page, 1000); }
     bg(page, 'scene-title', t.aiTitle, 5000); await wait(page, 2000);
     bg(page, 'feature-tag', t.aiProviders, 3500); await wait(page, 4000);
-    bg(page, 'feature-tag', t.aiGenerate, 3500); await wait(page, 4000);
+    bg(page, 'feature-tag', t.aiAnalysis, 3500); await wait(page, 4000);
 
     // === SCENE 9 — ENTERPRISE ===
     const tokensTab = page.getByRole('button', { name: t.btnTokens });
@@ -552,7 +551,7 @@ test.describe('Demo Video Recording', () => {
     if (vr && vr.ok()) {
       const vb = await vr.json();
       await page.request.patch(`${API}/auth/me/first-login-complete`, { headers: { Authorization: `Bearer ${vb.access_token}` }, data: { value: true } }).catch(() => {});
-      await page.evaluate((tok) => { localStorage.setItem('access_token', tok.access_token); localStorage.setItem('refresh_token', tok.refresh_token); localStorage.setItem('roboscope_tour_completed', 'true'); }, vb);
+      await page.evaluate((tok) => { localStorage.setItem('access_token', tok.access_token); localStorage.setItem('refresh_token', tok.refresh_token); }, vb);
       await nav(page, '/dashboard');
       await tag({ en: 'VIEWER role — read-only (no Recorder/Environments)', de: 'VIEWER-Rolle — nur lesend (kein Recorder/Umgebungen)' }, 4000);
     }

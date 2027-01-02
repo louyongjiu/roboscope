@@ -124,6 +124,12 @@ const de: DocsContent = [
 <p>
   Die Rollenzuweisung erfolgt durch einen Administrator unter
   <strong>Einstellungen \u2192 Benutzerverwaltung</strong>.
+</p>
+<p>
+  Der <strong>Explorer</strong> folgt Ihrer Rolle <em>auf dem Repository</em> (einer Projektmitglieds-Rolle, sonst Ihrer
+  globalen Rolle): Nur ab Editor erscheinen die Bedienelemente zum Anlegen, Umbenennen, L\u00f6schen, Speichern und
+  Ver\u00f6ffentlichen von Dateien und zum Aufnehmen. Viewer und Runner sehen einen Nur-Lesen-Hinweis und schreibgesch\u00fctzte
+  Editoren, und der Server lehnt ihre Datei\u00e4nderungen ab.
 </p>`,
         tip: 'Die Hierarchie lautet: Viewer < Runner < Editor < Admin. Ein Admin kann alles, was ein Editor kann, und mehr.'
       }
@@ -149,6 +155,10 @@ const de: DocsContent = [
   einen von 30 RoboScope-spezifischen Tipps, der t\u00E4glich rotiert. Tiefer
   gehende Kennzahlen (Run-Anzahl, Erfolgsquote, Laufzeit-Trends) leben auf
   der <strong>Statistik</strong>-Seite; aktuelle Runs auf der <strong>Ausf\u00FChrungs</strong>-Seite.
+</p>
+<p>
+  Ist der <strong>Assistent</strong> eingeschaltet und ein Anbieter freigegeben, erscheinen \u00FCber den Karten die Eingabe,
+  ihre Beispielkacheln und Ihre letzten Unterhaltungen (siehe <em>Assistent</em>).
 </p>`
       },
       {
@@ -197,6 +207,473 @@ const de: DocsContent = [
       }
     ]
   },
+  // ─── Assistent ────────────────────────────────────────────────────
+  {
+    id: 'assistant',
+    title: 'Assistent',
+    icon: '💬',
+    subsections: [
+      {
+        id: 'assistant-start',
+        title: 'Startseite und Gesprächsseite',
+        content: `
+<p>
+  Der <strong>Assistent</strong> nimmt einen Wunsch in Ihren eigenen Worten entgegen, schlägt einen Plan vor
+  und führt ihn mit <em>Ihren</em> Rechten aus, über dieselben Funktionen, die auch die Buttons nutzen. Alle
+  Ansichten bleiben vollständig; nichts gibt es nur im Chat.
+</p>
+<h4>Startseite</h4>
+<ul>
+  <li>Hat ein Administrator den Assistenten eingeschaltet und einen Modellanbieter freigegeben, zeigt die
+      Startseite nach der Anmeldung eine Eingabe (<em>Was möchten Sie tun?</em>), <strong>Beispielkacheln</strong>
+      und Ihre <strong>Letzten Unterhaltungen</strong> über den Dashboard-Karten.</li>
+  <li>Eine Kachel <em>füllt</em> nur die Eingabe; Sie passen den Wunsch an und senden ihn selbst.</li>
+  <li>Letzte Unterhaltungen lassen sich öffnen, umbenennen und löschen. Eine unbeaufsichtigte Reparatur
+      erscheint dort mit der Markierung <strong>Unbeaufsichtigt</strong>.</li>
+  <li>Solange der Assistent nicht bereit ist, zeigt die Startseite über dem Dashboard die Karte
+      <strong>Assistenten einrichten</strong>. Ein Administrator sieht die drei Schritte (einschalten, KI-Anbieter
+      hinzufügen, einen Anbieter, der Werkzeuge aufrufen kann, für den Assistenten freigeben), welche erledigt sind,
+      und je Schritt eine Schaltfläche, die genau diese Einstellung öffnet. Alle anderen lesen, dass ein Administrator
+      ihn einschalten muss. <em>Nicht mehr anzeigen</em> blendet die Karte für Sie in diesem Browser aus.</li>
+  <li>Ist der Assistent bereit, führt der Eintrag <strong>Assistent</strong> in der Seitenleiste von überall zur
+      Eingabe.</li>
+</ul>
+<h4>Gesprächsseite</h4>
+<ul>
+  <li>Die erste Nachricht öffnet die Unterhaltung auf einer eigenen Seite, <code>/assistant/&lt;id&gt;</code>,
+      in voller Fensterhöhe. Neu laden, Zurück und Vor behalten sie.</li>
+  <li>Antworten erscheinen, während sie entstehen; <strong>Stopp</strong> beendet eine laufende Antwort.</li>
+  <li>Die Seite nennt Anbieter und Modell, an die Ihre Worte gehen, und zeigt die verbrauchten Tokens. Ist ein
+      Budget erreicht, hält der Assistent mit einer Meldung an, die das Budget nennt.</li>
+  <li>Der Assistent antwortet in der Sprache Ihrer Oberfläche.</li>
+  <li>Antworten zu Läufen, Reports, Repositories und Umgebungen zeigen die <strong>Bausteine</strong> der
+      Anwendung selbst (Lauf-Karte, Fehler-Digest, Repository, Umgebung, Diff des Arbeitsbereichs,
+      Bildschirmfoto), jeweils mit Link in ihre Ansicht.</li>
+</ul>
+<h4>Was er nicht tut</h4>
+<p>
+  Geheime Werte, Benutzer und Rollen, Identity Provider, API-Tokens, Schlüssel der Modellanbieter und der
+  Notfallzugang liegen außerhalb des Chats. Dafür nennt der Assistent die Ansicht, die Sie öffnen. Der Chat
+  ist für Menschen im Browser: Eine mit einem API-Token signierte Anfrage wird abgelehnt.
+</p>
+<h4>Datenschutz und Grenzen</h4>
+<ul>
+  <li>Unterhaltungen gehören allein ihrem Besitzer. Administratoren sehen den Token-Verbrauch je Benutzer,
+      nicht den Inhalt. Unterhaltungen folgen der Aufbewahrungsfrist der Reports.</li>
+  <li><strong>Der Modellanbieter erhält die Unterhaltung</strong>, auch das, was der Assistent aus der Anwendung
+      liest. Geheime Werte, die die Instanz kennt, werden vor dem Senden und Speichern maskiert (siehe
+      <em>Maskierung geheimer Werte</em>); Text, der kein gespeichertes Geheimnis ist (ein Passwort, das Sie in
+      die Eingabe tippen, personenbezogene Daten in Testergebnissen), geht unverändert hinaus.</li>
+  <li>Was der Assistent aus Seiten, Testausgaben und Dateien liest, gilt als Daten, nie als Anweisung;
+      Änderungen brauchen trotzdem immer Ihre Freigabe.</li>
+</ul>`,
+        tip: 'Fragen Sie den Assistenten, wo eine Funktion in der Anwendung liegt: Er antwortet mit einem Link in die Ansicht, so lernen Sie das Menü nebenbei.'
+      },
+      {
+        id: 'assistant-plans',
+        title: 'Pläne, Freigaben und nicht umkehrbare Aktionen',
+        content: `
+<p>
+  Lesen geschieht ohne Nachfrage. Alles, was etwas ändert, wird zuerst gezeigt und wartet auf Sie; das
+  erzwingt der <strong>Server</strong>, nicht das Modell.
+</p>
+<ul>
+  <li><strong>Wartende Aktion</strong> &mdash; eine Karte mit der Aktion und ihren Werten in Klartext:
+      <em>Wartet auf Ihre Freigabe. Noch ist nichts geschehen.</em> Klicken Sie <strong>Freigeben</strong> oder
+      <strong>Ablehnen</strong>. Mit <strong>Bearbeiten</strong> ändern Sie einen Wert vor der Freigabe.</li>
+  <li><strong>Plan</strong> &mdash; mehrere Schritte in Reihenfolge. <strong>Plan freigeben</strong> gibt genau diese
+      Schritte mit diesen Werten frei; ein Schritt kann einen Wert aus einem früheren übernehmen. Weicht der
+      Assistent vom Plan ab, muss er erneut fragen.</li>
+  <li><strong>Abgelehnt</strong> &mdash; nichts geschieht, und der Assistent wird angewiesen, diesen Weg aufzugeben.</li>
+  <li><strong>Lange Vorgänge</strong> (Läufe, Umgebungs-Builds, Klonen) laufen im Hintergrund; die Unterhaltung geht
+      von selbst weiter, wenn sie enden, und Sie können währenddessen weiterschreiben.</li>
+  <li>Wartende Aktionen überstehen ein Neuladen.</li>
+</ul>
+<h4>Nicht umkehrbar</h4>
+<p>
+  Eine Aktion ist <strong>nicht umkehrbar</strong>, wenn sie löscht, ohne Rückweg überschreibt, abbricht, zu einem
+  Remote pusht oder veröffentlicht oder etwas aus der Instanz hinaussendet (ein Webhook, ein Paketindex, ein
+  Docker-Image oder eine Git-Adresse, die Sie nennen). Ein solcher Schritt ist mit
+  <em>Nicht umkehrbar: wird einzeln freigegeben</em> markiert und braucht auch in einem freigegebenen Plan
+  seine eigene Freigabe.
+</p>
+<p>
+  Eine Freigabe deckt genau das ab, was die Karte zeigte: Der Server prüft eine Prüfsumme der Werte (bei einem
+  Arbeitsbereich auch seines Diffs). Hat sich seitdem etwas geändert, wird die Freigabe abgelehnt und der
+  Assistent muss neu vorschlagen. Jede ausgeführte, blockierte und abgelehnte Aktion steht mit ihrer
+  Unterhaltung im <strong>Audit-Log</strong>.
+</p>`,
+        tip: 'Text auf einer getesteten Seite oder in einem Log kann versuchen, den Assistenten zu einer Änderung zu überreden. Da die Freigabe im Server liegt, erreicht solcher Text höchstens eine wartende Aktion, die Sie ablehnen.'
+      },
+      {
+        id: 'assistant-building',
+        title: 'Tests im Chat bauen und reparieren',
+        content: `
+<p>
+  Beschreiben Sie einen Test (<em>Baue einen Test für das Projekt …, der … prüft</em>) oder bitten Sie den
+  Assistenten: <em>Repariere den letzten fehlgeschlagenen Lauf</em>. Sitzungen und Läufe setzen voraus, dass ein
+  Administrator den Testbau eingeschaltet hat und Ihre Rolle mindestens dessen Untergrenze erreicht (Standard
+  <strong>Editor</strong>); die Dateiwerkzeuge des Arbeitsbereichs gibt es überall, wo es den Assistenten gibt.
+</p>
+<h4>Der Arbeitsbereich</h4>
+<ul>
+  <li>Der Assistent schreibt in einem eigenen <strong>Arbeitsbereich</strong>, einem je Unterhaltung und Repository:
+      bei einem Git-Repository ein Worktree auf dem Branch <code>assistant/c&lt;Unterhaltung&gt;</code>, bei einem
+      lokalen Ordner eine Kopie. Die Arbeitskopie des Teams ändert sich erst, wenn Sie übernehmen.</li>
+  <li>Jedes Schreiben zeigt den <strong>Diff</strong> als Baustein (<em>Arbeitsbereich von Repository …</em>) mit einem
+      <strong>Verwerfen</strong>-Button.</li>
+  <li>Um die Änderung zu übernehmen, geben Sie <strong>Änderungen des Assistenten übernehmen</strong> frei (Rolle
+      Editor auf dem Repository). Bei Git wird sie in Ihrem Namen auf dem Branch der Unterhaltung committet und per
+      Fast-Forward in den aktuellen Branch der Arbeitskopie gemergt; bei einem lokalen Ordner werden die geänderten
+      Dateien geschrieben. Pushen bleibt ein eigener Schritt (siehe <em>Eine Änderung als Pull Request veröffentlichen</em>).</li>
+  <li>Ein Arbeitsbereich verschwindet beim Übernehmen, beim Verwerfen, mit seiner Unterhaltung und durch die Aufbewahrungsfrist.</li>
+</ul>
+<h4>Was der Assistent schreiben kann und was nicht</h4>
+<ul>
+  <li>Nur Test-, Resource- und Datendateien: <code>.robot .resource .toml .yaml .yml .json .csv .tsv .txt .md</code>,
+      je bis 200.000 Zeichen.</li>
+  <li>Nie Programmcode (etwa <code>.py</code>), nie <code>targets.toml</code>, <code>robot.toml</code> oder
+      <code>pyproject.toml</code> (lesen kann er sie), nichts in einem Ordner, der mit einem Punkt beginnt, nichts
+      außerhalb des Repositorys.</li>
+</ul>
+<h4>Sitzungen auf dem Server</h4>
+<ul>
+  <li>Vor dem Schreiben sieht sich der Assistent die echte Anwendung in einer <strong>Sitzung</strong> an: ein
+      Headless-Browser (oder eine Datenbankverbindung) auf dem Server, gegen ein Ziel der <strong>Zielkarte</strong>
+      des Repositorys. Zuerst prüft er, was der Umgebung fehlt (das Harness-Paket, die Browser-Library, ihre
+      Browser), und schlägt die Installation vor.</li>
+  <li>Eine Sitzung zu starten ist eine Freigabe: <strong>Sitzung auf dem Server starten</strong>, mit dem Ziel. In
+      einer freigegebenen Sitzung laufen Schritte und Beobachtungen ohne Nachfrage, jeder gegen die Zielkarte
+      geprüft: Ein Schritt, der das Ziel verlässt, wird abgelehnt. Ohne Zielkarte startet keine Sitzung, und ein
+      Schritt, der einen sichtbaren Browser öffnen würde, wird abgelehnt.</li>
+  <li>Eine Beobachtung gibt dem Modell einen Text-Digest mit geprüften Locatoren; <strong>Sie</strong> sehen ein
+      <strong>Bildschirmfoto</strong> der Seite in der Unterhaltung. Bilder gehen nie an das Modell.</li>
+  <li>Die Sitzung läuft im virtuellen Environment der Umgebung des Repositorys, mit deren Variablen. Sie endet beim
+      Stoppen, nach der Leerlaufzeit, mit ihrer Unterhaltung, wenn der Testbau ausgeschaltet wird, und wenn der
+      Server stoppt (Reste werden beim nächsten Start aufgeräumt).</li>
+</ul>
+<h4>Probelauf und Lauf</h4>
+<ul>
+  <li>Ein <strong>Probelauf</strong> (Dry Run) des Arbeitsbereichs läuft ohne Nachfrage und findet Syntax- und
+      Keyword-Fehler. Eine Änderung, die Inline-Python, ein <code>Import Library</code>/<code>Import Variables</code>
+      oder einen neuen Library- oder Variables-Import hinzufügt, wird ohne Freigabe nicht probegelaufen; sie braucht einen Lauf.</li>
+  <li>Ein <strong>Lauf</strong> braucht Ihre Freigabe (<strong>Änderungen des Assistenten ausführen</strong>), die den
+      Diff zeigt, der läuft. Code und die Dateien, die einen Lauf steuern (<code>targets.toml</code>,
+      <code>robot.toml</code>, <code>pyproject.toml</code>), kommen aus der gemeinsamen Arbeitskopie, aus dem
+      Arbeitsbereich nur die Test-, Resource- und Datendateien. Er läuft immer als Subprozess mit dem
+      Gesamtlauf-Schutz, und die Unterhaltung geht mit dem Fehler-Digest weiter, wenn er endet.</li>
+</ul>
+<h4>Einen fehlgeschlagenen Lauf reparieren</h4>
+<p>
+  Eine Reparatur beginnt beim Fehler-Digest des Laufs, liest den fehlschlagenden Test, stellt ihn bei Bedarf in einer
+  Sitzung nach und ändert, prüft und führt dann im Arbeitsbereich aus wie bei einem neuen Test. Der Assistent sagt
+  zuerst, ob er den Fehler für einen Fehler des Tests oder der Anwendung hält; bei der Anwendung ändert er nichts
+  und berichtet, was er gefunden hat. Eine Reparatur ist immer ein Diff, den Sie übernehmen. Einen
+  Self-Healing-Patch anzuwenden ist nicht umkehrbar und wird einzeln freigegeben.
+</p>`,
+        tip: 'Ein in einer Sitzung gebauter Test ist gewöhnliches Robot Framework: Geben Sie einen Lauf frei, bevor Sie den Diff übernehmen.'
+      },
+      {
+        id: 'assistant-browser-sessions',
+        title: 'Sitzungen im eigenen Browser (Erweiterung)',
+        content: `
+<p>
+  Kann der Server keinen Browser zeigen oder die Anwendung nicht erreichen, läuft eine Sitzung in einem Tab
+  <strong>Ihres</strong> Browsers über die <strong>RoboScope-Chrome-Erweiterung</strong>. Der Assistent bietet das an,
+  wenn der Server meldet, dass er keinen Browser zeigen kann, oder wenn Sie darum bitten.
+</p>
+<ol>
+  <li>Geben Sie im Chat <strong>Sitzung in Ihrem eigenen Browser starten</strong> frei. Die Sitzung wartet jetzt auf einen Tab.</li>
+  <li>Öffnen Sie die Anwendung in einem Tab, öffnen Sie die RoboScope-Erweiterung (angemeldet mit Ihrem API-Token wie
+      beim Recorder) und <strong>hängen</strong> Sie den Tab an die wartende Sitzung <strong>an</strong>. Die Erweiterung
+      bietet eine Sitzung nur für einen Tab an, dessen Adresse zum Ziel der Sitzung gehört. Der angehängte Tab wird markiert.</li>
+  <li>Die Schritte des Assistenten laufen jetzt in diesem Tab. <strong>Lösen</strong> Sie ihn jederzeit; dann ist die
+      Sitzung zu Ende, und eine neue braucht eine neue Freigabe.</li>
+</ol>
+<h4>Was in Ihrem Browser läuft</h4>
+<p>
+  Eine feste Auswahl von Browser-Library-Keywords: <code>Go To</code>, <code>Click</code>, <code>Fill Text</code>,
+  <code>Type Text</code>, <code>Press Keys</code>, <code>Select Options By</code>, <code>Check Checkbox</code>,
+  <code>Hover</code>, <code>Get Text</code>, <code>Get Attribute</code>, <code>Wait For Elements State</code>, dazu
+  Beobachtung und Bildschirmfoto. Jedes andere Keyword wird mit dieser Liste abgelehnt, und der Assistent wählt ein anderes.
+</p>
+<h4>Schutz</h4>
+<ul>
+  <li>Der Server prüft jeden Schritt gegen die Zielkarte und die Adresse des Tabs; die Erweiterung prüft die Adresse
+      vor dem Handeln noch einmal. Ein Tab, der das Ziel verlassen hat, bekommt keinen Befehl mehr.</li>
+  <li><strong>Geheimnisse werden nie an Ihren Browser gesendet.</strong> Ein Schritt, der einen geheimen Wert braucht,
+      wird abgelehnt; tippen Sie das Geheimnis selbst in den Tab.</li>
+  <li>Der entstehende Test ist gewöhnliches Robot Framework und läuft später auf dem Server. Das Verhalten in der
+      Erweiterung kann in Randfällen von der Browser-Library abweichen; bestätigen Sie den Test daher mit einem Lauf,
+      bevor Sie ihn übernehmen.</li>
+  <li>Eine wartende oder unbenutzte Sitzung endet nach der Leerlaufzeit. Eine Browser-Sitzung geht nach einem Neustart des
+      Servers oder einer Netzwerkunterbrechung weiter: Die Erweiterung verbindet sich eine Minute lang selbst neu; ein Schritt,
+      der in diesem Moment lief, wird nicht beendet. Verbindet sie sich nicht neu, endet die Sitzung.</li>
+</ul>`
+      },
+      {
+        id: 'assistant-publish',
+        title: 'Eine Änderung als Pull Request veröffentlichen',
+        content: `
+<p>
+  Hat der Arbeitsbereich Änderungen, kann der Assistent <strong>Änderungen des Assistenten als Pull Request
+  veröffentlichen</strong> vorschlagen. Das ist nicht umkehrbar (es pusht zum Remote) und braucht eine eigene
+  Freigabe und die Rolle Editor auf dem Repository.
+</p>
+<ul>
+  <li>Der Branch wird als <code>roboscope/assistant-c&lt;Unterhaltung&gt;-&lt;Basis&gt;</code> gepusht; erneutes
+      Veröffentlichen aus derselben Unterhaltung aktualisiert denselben Branch und Pull Request.</li>
+  <li>Mit einem Hosting-Token auf GitHub oder GitLab wird ein Pull Request (Merge Request) geöffnet, und die Karte
+      verlinkt ihn (<strong>Beim Hoster öffnen</strong>).</li>
+  <li>Ohne Token wird ein Token in der Clone-Adresse verwendet; sonst wird nur der Branch gepusht und die Karte verlinkt
+      die Vergleichsseite. Bei einem unbekannten Hoster erhalten Sie den Branch-Namen.</li>
+  <li>Ein lokaler Ordner oder ein Repository ohne Remote kann nicht veröffentlicht werden.</li>
+</ul>
+<h4>Das Hosting-Token</h4>
+<p>
+  Unter <strong>Projekte</strong> setzt der Button <strong>Hosting</strong> eines Git-Repositorys (Rolle Editor) die Art des
+  Hosters (bei github.com und gitlab.com aus der Adresse erkannt) und ein Zugriffstoken. Das Token wird verschlüsselt
+  gespeichert, nie wieder angezeigt (<em>Ein Token ist gespeichert. Es wird nie angezeigt.</em>), kann entfernt werden,
+  wird nur per HTTPS an diesen Hoster gesendet und wie ein Geheimnis maskiert. Der Assistent kann es weder lesen noch setzen.
+</p>`
+      },
+      {
+        id: 'assistant-unattended-repair',
+        title: 'Unbeaufsichtigte Reparatur',
+        content: `
+<p>
+  Ein nächtlich fehlschlagender Test kann morgens als Pull Request ankommen. Schlägt ein <strong>geplanter</strong> oder
+  <strong>per Git-Webhook gestarteter</strong> Lauf eines Repositorys fehl, für das die Reparatur eingeschaltet ist,
+  versucht der Assistent, den Test ohne anwesende Person zu reparieren.
+</p>
+<h4>Einschalten</h4>
+<ol>
+  <li>Ein Administrator schaltet das Flag <code>assistantUnattendedRepair</code> ein (und Assistent, Testbau und ein
+      freigegebener Anbieter müssen verfügbar sein).</li>
+  <li>Das Repository braucht eine <strong>Zielkarte</strong>.</li>
+  <li>Ein Editor des Repositorys öffnet <strong>Projekte &gt; Hosting</strong> und klickt <strong>Einschalten (als ich)</strong>.
+      Reparaturen handeln dann mit den Rechten dieser Person; jeder Editor kann sie ausschalten. Wird die Person
+      deaktiviert oder verliert sie die Rolle Editor, werden Reparaturen abgelehnt und die Ablehnung protokolliert;
+      der Schalter bleibt an und zeigt, als wer er handelt.</li>
+</ol>
+<h4>Was sie darf (der Rahmen)</h4>
+<p>
+  Lesende Aktionen, die Dateiwerkzeuge des Arbeitsbereichs dieses Repositorys, einen Probelauf, eine Headless-Sitzung
+  auf dem Server gegen ein kartiertes Ziel und Läufe des Arbeitsbereichs. Diese Menge ist im Code festgelegt.
+</p>
+<h4>Was sie nie tut</h4>
+<ul>
+  <li>Sie mergt nie und ändert nie die gemeinsame Arbeitskopie.</li>
+  <li>Sie schlägt nichts zur Freigabe vor, installiert kein Paket, ändert keine Umgebung und berührt kein anderes
+      Repository; stattdessen berichtet sie.</li>
+  <li>Vor jedem Lauf wird die Änderung geprüft: kein hinzugefügter oder geänderter Library-, Resource- oder
+      Variables-Import, kein Keyword, das Ausdrücke auswertet oder Code ausführt (etwa <code>Evaluate</code> oder
+      <code>Should Be True</code>, oder Keywords der Process- und OperatingSystem-Libraries), kein Inline-Python. Eine
+      Änderung, die die Prüfung nicht besteht, beendet die Reparatur ohne Vorschlag.</li>
+  <li>Ein Lauf auf einem Reparatur- oder Assistenten-Branch, ein Lauf des Arbeitsbereichs oder ein bereits reparierter
+      Lauf startet nie eine weitere Reparatur.</li>
+</ul>
+<h4>Urteile und Ergebnisse</h4>
+<ul>
+  <li><strong>Fehler des Tests</strong> &mdash; nur vorgeschlagen, wenn der letzte Lauf des geänderten Tests die
+      fehlschlagenden Tests bestanden hat: als <strong>Pull Request</strong>, sonst als <strong>gepushter Branch</strong> mit
+      Link, sonst (kein Remote) als Änderung, die im Arbeitsbereich der Unterhaltung <strong>wartet</strong> und die Sie
+      übernehmen, indem Sie den Assistenten darum bitten.</li>
+  <li><strong>Fehler der Anwendung</strong> &mdash; nichts wird geändert; die Unterhaltung sagt, was gefunden wurde.</li>
+  <li><strong>Nicht reparierbar</strong>, <strong>nicht vorgeschlagen</strong> (der geänderte Test bestand nicht) oder
+      <strong>beendet</strong> (ein Limit, verlorene Rechte) &mdash; nichts wird vorgeschlagen; die Unterhaltung sagt, warum.</li>
+</ul>
+<h4>Limits</h4>
+<p>
+  Tokens je Reparatur (<code>assistant_repair_tokens</code>, 200.000), Reparaturen je Repository und Tag
+  (<code>assistant_repairs_per_repo_day</code>, 3, UTC) und Minuten je Reparatur (<code>assistant_repair_minutes</code>,
+  30). Auf der Instanz läuft eine Reparatur zur Zeit; weitere warten.
+</p>
+<h4>Wo das Ergebnis ankommt</h4>
+<ul>
+  <li>Eine Benachrichtigung <em>Unbeaufsichtigte Reparatur beendet</em> in Ihrem offenen Browser.</li>
+  <li>Die Unterhaltung, als Ihre gespeichert und als <strong>Unbeaufsichtigt</strong> markiert: Lesen Sie, was sie tat,
+      und führen Sie sie selbst weiter.</li>
+  <li>Das Webhook-Ereignis <code>repair.finished</code> mit dem Link, und das Audit-Log (<code>repair_started</code>,
+      <code>repair_refused</code>, <code>repair_finished</code>, jeder Werkzeugaufruf).</li>
+</ul>
+<p>
+  <strong>Grenze:</strong> Die Prüfung der Änderung ist statisch. Sie sieht keinen Keyword-Namen, der erst zur Laufzeit
+  zusammengesetzt und an ein schon vorhandenes User-Keyword übergeben wird; dann bleiben der Gesamtlauf-Schutz und die
+  Person, die den Pull Request prüft.
+</p>`
+      },
+      {
+        id: 'assistant-autonomous-building',
+        title: 'Autonomes Bauen',
+        content: `
+<p>
+  Einen Test zu bauen kostet viele Freigaben: die Sitzung, jeden Lauf des geänderten Tests. Ist
+  <strong>autonomes Bauen</strong> für eine Unterhaltung eingeschaltet, baut der Assistent den Test selbst und
+  fragt dich einmal, beim Diff.
+</p>
+<h4>Was ohne Nachfrage läuft</h4>
+<ul>
+  <li>Starten und Beenden einer Sitzung gegen ein Ziel der Zielkarte des Repositorys, ihre Schritte und Beobachtungen.</li>
+  <li>Dateien des Arbeitsbereichs schreiben, Probeläufe, den Diff zeigen.</li>
+  <li>Läufe des Arbeitsbereichs, nach der Änderungsprüfung der unbeaufsichtigten Reparatur: kein neuer Import,
+      kein Schlüsselwort, das Ausdrücke auswertet oder Code, Dateien oder Prozesse ausführt, kein zur Laufzeit
+      gewähltes Schlüsselwort, kein Inline-Python. Eine Änderung, die die Prüfung nicht besteht, läuft nicht:
+      ihr Lauf wartet auf deine Freigabe, und die Karte sagt, warum. In einer Sitzung wird ein Schritt mit
+      einem solchen Schlüsselwort abgelehnt.</li>
+  <li>Ein Plan, dessen Schritte alle zu dieser Liste gehören.</li>
+</ul>
+<p>
+  Jede andere Prüfung gilt weiter: die Zielkarte, das Maskieren von Geheimnissen, die erlaubten Dateiarten,
+  die Budgets, die Schritte pro Antwort, die Sitzungsgrenze und die Rollen. Eine solche Aktion steht in der
+  Unterhaltung als <em>Automatisch ausgeführt</em> und im Audit-Log als von dir freigegeben, automatisch.
+</p>
+<h4>Was immer fragt</h4>
+<ul>
+  <li>Das Übernehmen des Arbeitsbereichs ins Projekt und das Veröffentlichen als Pull Request.</li>
+  <li>Alles Unumkehrbare und jede andere Aktion: Einstellungen, Webhooks, Repositorys, Umgebungen,
+      Paketinstallationen, Läufe des Repositorys selbst.</li>
+</ul>
+<p>
+  Das Ergebnis ist also ein fertiger Test, dessen letzter Lauf bestanden hat, im Arbeitsbereich; du liest den
+  Diff und gibst ihn einmal frei. RoboScope prüft das selbst: In diesem Modus kann der Assistent das Übernehmen erst
+  vorschlagen, wenn ein Lauf genau dieser Änderung bestanden hat, und die Karte warnt, wenn die Tests weniger prüfen
+  als vorher.
+</p>
+<h4>Einen fehlgeschlagenen Lauf reparieren</h4>
+<p>
+  Ein fehlgeschlagener Lauf hat den Knopf <strong>Automatisch reparieren</strong>. Er öffnet eine Unterhaltung, in der
+  der Assistent die Ursache findet, den Test in seinem Arbeitsbereich ändert und ihn ausführt, bis er besteht. Die erste
+  Reparatur in einem Projekt fragt auch nach der Zielkarte: den Adressen, die seine Tests öffnen dürfen.
+</p>
+<h4>Ein- und ausschalten</h4>
+<ul>
+  <li>Ein Administrator schaltet das Flag <code>assistantAutonomousBuilding</code> ein (Testbau muss auch an
+      sein). Die nötige Rolle legt <code>features.assistantAutonomousBuilding.role</code> fest (Standard
+      <strong>Editor</strong>).</li>
+  <li>Setze an der Eingabe das Häkchen <strong>Auto-Modus</strong>, auf der Startseite oder in einer
+      Unterhaltung. Jede neue Unterhaltung beginnt ohne; der Assistent selbst kann es nie einschalten.</li>
+  <li>Solange es an ist, steht über der Eingabe ein Hinweis mit <strong>Ausschalten</strong>: ab der nächsten
+      Aktion wird wieder gefragt. <strong>Stopp</strong> beendet die Antwort wie immer.</li>
+</ul>
+<p>
+  <strong>Grenze:</strong> Die Änderungsprüfung ist statisch (siehe <em>Unbeaufsichtigte Reparatur</em>); der
+  Wächter über den ganzen Lauf und dein Lesen des Diffs vor dem Übernehmen bleiben als Schutz.
+</p>`
+      },
+      {
+        id: 'assistant-recording-desktop',
+        title: 'Im Chat aufnehmen und Windows-Programme bedienen',
+        content: `
+<h4>Einen Test im Chat aufnehmen</h4>
+<ol>
+  <li>Schreib zum Beispiel: <em>Nimm einen Test für die Anmeldung im Projekt Shop auf.</em> Für ein Windows-Programm nenne
+      das Programm.</li>
+  <li>Klick auf der Karte auf <strong>Aufnahme starten</strong> und mach vor, was der Test tun soll. Die Schritte
+      erscheinen auf der Karte; überflüssige entfernst du mit ×.</li>
+  <li>Klick auf <strong>Stoppen und speichern</strong>. Die Aufnahme liegt im Arbeitsbereich der Unterhaltung, noch nicht
+      im Projekt. Der Assistent führt sie aus und bessert nach, bis sie besteht.</li>
+</ol>
+<p>Der Assistent kann eine Aufnahme nur anbieten, nie selbst starten.</p>
+<h4>Windows-Programme bedienen lassen</h4>
+<p>
+  Der Assistent kann ein Windows-Programm auf dem Computer bedienen, auf dem RoboScope läuft, mit dessen Maus und
+  Tastatur. Voraussetzungen:
+</p>
+<ul>
+  <li>Ein Administrator schaltet das Flag <code>assistantDesktop</code> ein (der Testbau muss auch an sein).</li>
+  <li>Die Zielkarte nennt das Programm unter <strong>Windows-Programme</strong>. Shells und Interpreter sind nicht erlaubt.</li>
+  <li>Die Umgebung des Projekts enthält <code>robotframework-platynui</code>. Fehlt es, schlägt der Assistent die Installation vor.</li>
+  <li>Du gibst jede Sitzung in einem Browser an diesem Computer frei, auch im Auto-Modus.</li>
+</ul>
+<p>
+  Solange die Sitzung läuft, steht das über der Eingabe, mit einem Knopf zum <strong>Beenden</strong>. Der Assistent
+  erreicht nur die genannten Programme und liest nie, was in einem Passwortfeld steht. Bei gesperrtem Bildschirm nimmt
+  Windows keine Klicks und Tasten an.
+</p>
+<h4>Alles auf einmal annehmen</h4>
+<ul>
+  <li><strong>Alle annehmen</strong> erscheint, sobald mehr als eine Aktion wartet, und gibt alle gezeigten frei. Der Knopf
+      nennt, wie viele davon nicht rückgängig zu machen sind.</li>
+  <li><strong>Bestandene Änderungen immer direkt übernehmen</strong> ist ein Häkchen im Auto-Modus. Eine Änderung kommt dann
+      ohne Klick ins Projekt, wenn ihr letzter Lauf bestanden ist und ihre Tests nicht weniger prüfen als vorher. Sonst fragt
+      der Assistent wie bisher. Veröffentlichen und alles andere fragt immer.</li>
+</ul>`
+      },
+      {
+        id: 'assistant-webhooks',
+        title: 'Webhook-Aktionen im Chat',
+        content: `
+<p>
+  Ein Webhook sendet Laufdaten aus der Instanz hinaus. Deshalb ist das Anlegen, Ändern, Löschen und Testen von
+  Webhooks über den Chat aus, bis ein Administrator <code>assistantWebhooks</code> einschaltet. Die nötige Rolle legt
+  <code>features.assistantWebhooks.role</code> fest (Standard <strong>Admin</strong>).
+</p>
+<ul>
+  <li>Ist es aus oder liegt Ihre Rolle unter der Untergrenze, sagt der Assistent das und verlinkt
+      <strong>Einstellungen &gt; Webhooks</strong>, wo Sie es selbst tun. Eine Ablehnung unter der Untergrenze wird protokolliert.</li>
+  <li>Ist es an, ist jede Webhook-Aktion nicht umkehrbar und braucht ihre eigene Freigabe.</li>
+  <li>Das Signatur-Geheimnis wird nie über den Chat gesetzt; die Karte warnt, dass der Webhook unsigniert sendet, bis
+      Sie in der Webhook-Ansicht eines setzen.</li>
+</ul>`
+      },
+      {
+        id: 'assistant-admin',
+        title: 'Administration: Flags, Limits und Anbieter',
+        content: `
+<p>
+  Jeder Teil des Assistenten liegt hinter einem Feature-Flag, das nach Installation oder Update <strong>aus</strong> ist.
+  Setzen Sie sie unter <strong>Einstellungen &gt; KI &amp; Assistent</strong>, wo auf jeden Schalter seine Mindestrolle und seine Grenzen folgen, oder sperren Sie sie
+  mit einer Umgebungsvariablen (siehe <em>Feature Governance</em>).
+</p>
+<table>
+  <thead><tr><th>Flag</th><th>Umgebungsvariable</th><th>Rollen-Untergrenze (Standard)</th><th>Schaltet ein</th></tr></thead>
+  <tbody>
+    <tr><td><code>assistant</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT</code></td><td><code>features.assistant.role</code> (viewer)</td><td>Eingabe, Unterhaltungen und die Aktionen der Anwendung</td></tr>
+    <tr><td><code>assistantWebhooks</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_WEBHOOKS</code></td><td><code>features.assistantWebhooks.role</code> (admin)</td><td>Webhook-Aktionen im Chat</td></tr>
+    <tr><td><code>assistantTestBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_TEST_BUILDING</code></td><td><code>features.assistantTestBuilding.role</code> (editor)</td><td>Sitzungen auf dem Server und im Browser, Probeläufe und Läufe des Arbeitsbereichs</td></tr>
+    <tr><td><code>assistantUnattendedRepair</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_UNATTENDED_REPAIR</code></td><td>keine; der Schalter je Repository braucht einen Editor</td><td>Unbeaufsichtigte Reparatur</td></tr>
+    <tr><td><code>assistantAutonomousBuilding</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_AUTONOMOUS_BUILDING</code></td><td><code>features.assistantAutonomousBuilding.role</code> (editor)</td><td>Autonomes Bauen in einer Unterhaltung: Sitzungen und Läufe des Arbeitsbereichs ohne einzelne Freigabe</td></tr>
+    <tr><td><code>assistantDesktop</code></td><td><code>ROBOSCOPE_FEATURE_ASSISTANT_DESKTOP</code></td><td>keine; jede Sitzung braucht eine Freigabe an diesem Computer</td><td>Sitzungen auf dem Desktop: der Assistent bedient ein Windows-Programm der Zielkarte</td></tr>
+  </tbody>
+</table>
+<p>
+  Eine Rollen-Untergrenze, die keine gültige Rolle ist, schließt die Funktion. Jede Aktion prüft zusätzlich ihre eigene
+  Rolle (etwa Editor auf dem Repository, um einen Diff zu übernehmen).
+</p>
+<h4>Budgets und Limits (Kategorie <code>ai</code>)</h4>
+<table>
+  <thead><tr><th>Einstellung</th><th>Standard</th><th>Bedeutung</th></tr></thead>
+  <tbody>
+    <tr><td><code>assistant_tokens_per_conversation</code></td><td>200000</td><td>Token-Budget einer Unterhaltung (0 = kein Limit)</td></tr>
+    <tr><td><code>assistant_tokens_per_user_day</code></td><td>1000000</td><td>Tokens je Benutzer und Tag, UTC (0 = kein Limit)</td></tr>
+    <tr><td><code>assistant_steps_per_answer</code></td><td>40</td><td>Modellaufrufe je Antwort, bevor der Assistent stoppt</td></tr>
+    <tr><td><code>assistant_sessions_max</code></td><td>3</td><td>Gleichzeitige Sitzungen auf der ganzen Instanz</td></tr>
+    <tr><td><code>assistant_session_idle_minutes</code></td><td>15</td><td>Minuten, nach denen eine unbenutzte Sitzung endet</td></tr>
+    <tr><td><code>assistant_repair_tokens</code></td><td>200000</td><td>Token-Budget einer unbeaufsichtigten Reparatur</td></tr>
+    <tr><td><code>assistant_repairs_per_repo_day</code></td><td>3</td><td>Unbeaufsichtigte Reparaturen je Repository und Tag, UTC</td></tr>
+    <tr><td><code>assistant_repair_minutes</code></td><td>30</td><td>Minuten, nach denen eine Reparatur endet</td></tr>
+  </tbody>
+</table>
+<h4>Anbieter</h4>
+<ul>
+  <li>Der Modellanbieter ist ein Ziel außerhalb der Instanz. Unter <strong>Einstellungen &gt; KI &amp; Assistent</strong>
+      gibt ein Administrator jeden Anbieter einzeln frei (<em>Der Assistent darf Gespräche an diesen Anbieter senden</em>).
+      Ohne freigegebenen Anbieter ist der Assistent aus.</li>
+  <li>Nur ein Modell, das Werkzeuge aufrufen kann, kann den Assistenten antreiben; markieren Sie es
+      (<em>Modell kann Werkzeuge aufrufen</em>). Ein lokales Modell hinter Ollama oder einem OpenAI-kompatiblen Endpunkt
+      hält die Unterhaltung in Ihrem Netz.</li>
+  <li>Ausgehende Aufrufe beachten <code>INSECURE_TLS</code>. Derselbe Reiter zeigt den Token-Verbrauch je Benutzer.</li>
+</ul>
+<h4>Ein Prozess</h4>
+<p>
+  RoboScope läuft als genau <strong>ein Server-Prozess</strong>: uvicorn ohne <code>--workers</code> (oder mit
+  <code>--workers 1</code>) starten, eine Instanz je Datenbank. Hintergrundarbeit, Benachrichtigungen und
+  Browser-Sitzungen leben in diesem Prozess. Eine hängende Unterhaltung gibt sich nach drei Minuten selbst frei.
+</p>`
+      }
+    ]
+  },
   {
     id: 'repositories',
     title: 'Repositories',
@@ -232,6 +709,11 @@ const de: DocsContent = [
 <p>
   Nach dem Klick auf <strong>Speichern</strong> wird das Repository im Hintergrund
   geklont. Der Fortschritt ist \u00FCber den Sync-Status erkennbar.
+</p>
+<p>
+  Der Name wird zum Ordner des Klons und muss daher ein einfacher Ordnername sein: kein <code>/</code> oder
+  <code>..</code>, keines von <code>* ? " &lt; &gt; |</code>. Ein Name, dessen Ordner schon ein anderes Repository nutzt
+  (auch nur in Gro\u00DF- und Kleinschreibung verschieden), wird abgelehnt.
 </p>
 <p>
   <strong>Berechtigung:</strong> Zum Hinzuf\u00FCgen ist mindestens die Rolle
@@ -397,6 +879,46 @@ const de: DocsContent = [
   <strong>Dieser Vorgang kann nicht r\u00FCckg\u00E4ngig gemacht werden.</strong>
 </p>`,
         tip: 'Gel\u00F6schte Repositories k\u00F6nnen jederzeit erneut hinzugef\u00FCgt werden \u2014 sie werden dann frisch geklont.'
+      },
+      {
+        id: 'target-map',
+        title: 'Zielkarte',
+        content: `
+<p>
+  Die <strong>Zielkarte</strong> h\u00E4lt fest, welche Anwendungen (Ziele) Sitzungen und gesch\u00FCtzte L\u00E4ufe ber\u00FChren d\u00FCrfen.
+  Sie ist die Datei <code>targets.toml</code> im Wurzelverzeichnis des Repositorys, dieselbe Datei, die die Harness-CLI
+  und externe Coding-Agenten lesen. Klicken Sie bei einem Repository auf <strong>Zielkarte</strong>, um sie in einem
+  Formular zu bearbeiten; Kenntnisse des Dateiformats sind nicht n\u00F6tig.
+</p>
+<h4>Felder je Ziel</h4>
+<ul>
+  <li><strong>Name</strong> &mdash; Buchstaben, Ziffern, <code>_</code> und <code>-</code>.</li>
+  <li><strong>Technologie</strong> (<code>web</code>, <code>database</code>, <code>api</code>, &hellip;),
+      <strong>Library</strong> und <strong>Zugangsweg</strong>.</li>
+  <li><strong>Erlaubte Adressen</strong>, eine je Zeile: <code>host</code>, <code>host:port</code> oder eine URL;
+      <code>*</code> steht f\u00FCr einen Teil eines Hostnamens (<code>*.shop.test</code>); <code>file:PFAD</code> nennt eine
+      SQLite-Datei im Repository.</li>
+  <li><strong>Namen von Geheimnissen</strong> &mdash; nur die <em>Namen</em> von Umgebungsvariablen, nie ihre Werte. Die
+      Werte setzen Sie als geheime Variablen der Umgebung, in der die Tests laufen.</li>
+  <li><strong>Schreibende Anweisungen erlauben</strong> &mdash; f\u00FCr ein Datenbankziel, etwa zum Aufr\u00E4umen.</li>
+</ul>
+<p>
+  <strong>Speichern</strong> (Rolle Editor auf dem Repository; andere k\u00F6nnen das Formular lesen) pr\u00FCft die ganze Karte mit
+  dem Lader der Harness und schreibt sie als nicht committete \u00C4nderung in die Arbeitskopie, wie eine Bearbeitung im
+  Explorer. Eine ung\u00FCltige Karte wird mit dem Grund abgelehnt (zum Beispiel
+  <em>shop.addresses: 'http://' is not an address</em>), und nichts wird geschrieben. Kommentare einer von Hand
+  geschriebenen Datei bleiben nicht erhalten; das Formular warnt vor dem Speichern, und wer targets.toml im Explorer bearbeitet, beh\u00E4lt sie. Schl\u00E4gt der Assistent vor, die Karte zu ersetzen, wird das einzeln freigegeben.
+</p>
+<h4>Was eine Karte mit L\u00E4ufen macht</h4>
+<ul>
+  <li>Solange ein Repository eine Zielkarte hat, sind seine L\u00E4ufe <strong>gesch\u00FCtzt</strong>: Bevor ein Library-Keyword
+      l\u00E4uft, wird die Adresse, die es ber\u00FChrt, gegen die Karte gepr\u00FCft; ein Keyword, das eine nicht aufgef\u00FChrte Adresse
+      erreicht, beendet den Lauf und nennt Keyword und Adresse. Ohne Karte sind L\u00E4ufe nicht gesch\u00FCtzt.</li>
+  <li>Der <strong>Docker</strong>-Runner lehnt einen Lauf ab, dessen Verzeichnis eine Zielkarte enth\u00E4lt (der Container
+      kann den Schutz nicht laden); nutzen Sie den Subprozess-Runner.</li>
+  <li>Sitzungen des Assistenten brauchen eine Zielkarte und bleiben in ihr; ebenso die unbeaufsichtigte Reparatur.</li>
+</ul>`,
+        tip: 'Das erste Ziel schaltet den Laufschutz f\u00FCr das Repository ein: F\u00FChren Sie jede Adresse auf, die Ihre bestehenden Tests erreichen, sonst enden deren L\u00E4ufe abgelehnt.'
       }
     ]
   },
@@ -413,6 +935,9 @@ const de: DocsContent = [
   Der <strong>Explorer</strong> bietet einen Dateimanager f\u00FCr Ihre
   Repository-Inhalte. Links wird der Dateibaum als aufklappbare
   Verzeichnisstruktur dargestellt, rechts der Inhalt der ausgew\u00E4hlten Datei.
+</p>
+<p>
+  Der <code>.git</code>-Ordner von Git wird nie aufgelistet und kann \u00FCber den Explorer weder gelesen noch geschrieben werden.
 </p>
 <ul>
   <li>W\u00E4hlen Sie zun\u00E4chst ein Repository aus der Dropdown-Liste oben</li>
@@ -576,6 +1101,9 @@ const de: DocsContent = [
   Start-Knoten und \u00FCber eine gestrichelte Kante verbunden.
 </p>
 <p>
+  Klicken Sie auf den <strong>Start</strong>-Knoten, um den Testfall oder das Keyword umzubenennen und Einstellungen hinzuzufügen.
+</p>
+<p>
   Jede Seitennotiz zeigt ein Label wie <code>[Tags]</code> und eine kurze
   kursive Vorschau des Werts (mehrzeilige Dokumentation wird auf zwei Zeilen
   geclamped, damit eine lange <code>[Documentation]</code> die Notiz darunter
@@ -694,7 +1222,46 @@ const de: DocsContent = [
   <li>Stoppen Sie die Aufnahme &mdash; RoboScope generiert eine <code>.robot</code>-Datei</li>
   <li>\u00DCberpr\u00FCfen, bearbeiten und speichern Sie den generierten Test in Ihrem Projekt</li>
 </ol>`,
-        tip: 'Der In-App-Recorder funktioniert ohne Browser-Erweiterung. Die Chrome-Erweiterung ist n\u00FCtzlich, wenn Sie in einem Browser aufnehmen m\u00F6chten, in dem Sie bereits angemeldet sind.'
+        tip: 'Der In-App-Recorder funktioniert ohne Browser-Erweiterung. Er \u00F6ffnet das Chromium einer Ihrer Testumgebungen oder ein installiertes Chrome oder Edge. Die Chrome-Erweiterung ist n\u00FCtzlich, wenn Sie in einem Browser aufnehmen m\u00F6chten, in dem Sie bereits angemeldet sind.'
+      },
+      {
+        id: 'recorder-checks',
+        title: 'Prüfungen und Passwörter',
+        content: `
+<p>Mit einem Rechtsklick auf ein Element im Recorder-Browser fügen Sie Schritte hinzu, für die es keine Mausgeste gibt. Das Menü ist englisch:</p>
+<ul>
+  <li><strong>Check</strong> (Prüfen) &mdash; der Text ist oder enthält etwas, das Element ist sichtbar, ein Kästchen ist angehakt. Der aktuelle Text ist vorgeschlagen und lässt sich ändern.</li>
+  <li><strong>Wait</strong> (Warten) &mdash; bis das Element verschwunden ist oder die Seite geladen hat.</li>
+  <li><strong>Do</strong> (Ausführen) &mdash; Maus hierher bewegen, zum Element scrollen, eine Taste drücken, ein Bildschirmfoto machen.</li>
+</ul>
+<h4>Passwörter</h4>
+<p>Was Sie in ein Passwortfeld tippen, wird <strong>nie aufgezeichnet</strong>. Im Test steht <code>Type Secret    …    %PASSWORD</code>: Legen Sie in der Umgebung eine Variable <code>PASSWORD</code> an (Umgebungen &gt; Variablen) und markieren Sie sie als geheim. Alle Passwortfelder einer Aufnahme verwenden diesen Namen; vergeben Sie im Editor eigene Namen, wenn es verschiedene Passwörter sind.</p>`,
+        tip: 'Ein Test ohne Prüfung zeigt nur, dass sich die Seite bedienen ließ, nicht dass sie das Richtige anzeigt.'
+      },
+      {
+        id: 'recorder-desktop',
+        title: 'Eine Windows-Anwendung aufzeichnen',
+        content: `
+<p>Wählen Sie im Launcher <em>Desktop (Windows)</em>, um statt einer Webseite ein Windows-Programm aufzuzeichnen. RoboScope findet die Elemente mit <strong>PlatynUI</strong> und schreibt einen Test für dessen Library.</p>
+<ul>
+  <li><strong>Programm</strong> wird gestartet und allein aufgezeichnet, z. B. <code>notepad.exe</code>. Leer lassen, um alle Fenster außer Ihrem Browser aufzuzeichnen.</li>
+  <li>Aufgezeichnet werden Klicks (links, rechts, doppelt), das Mausrad, Text und Tastenkürzel wie <code>&lt;Ctrl+S&gt;</code>. Ziehen mit der Maus nicht.</li>
+  <li><strong>Passwörter werden nie aufgezeichnet.</strong> Der Test tippt <code>%{PASSWORD}</code>: Setzen Sie diese Umgebungsvariable für den Lauf.</li>
+  <li>Das geht nur in einem Browser an dem Computer, auf dem RoboScope läuft, unter Windows: Die Aufnahme sieht Maus und Tastatur dieses Computers. Als Administrator gestartete Programme lassen sich nicht aufzeichnen.</li>
+</ul>
+<h4>Den aufgezeichneten Test ausführen</h4>
+<p>Die Umgebung braucht <code>robotframework-platynui</code> (Umgebungen &gt; Pakete oder die Library-Prüfung). RoboScope installiert die Version, die zum Recorder passt; sie ist eine Vorabversion und braucht Python 3.12. Der Test bewegt die echte Maus: Der Desktop muss entsperrt sein, und niemand sollte ihn währenddessen benutzen.</p>
+<pre><code>*** Settings ***
+Library           PlatynUI.BareMetal
+Library           Process
+
+*** Test Cases ***
+Recording 21
+    [Teardown]    Terminate All Processes    kill=True
+    Start Process    notepad.exe
+    Pointer Click    /app:Application[@Name="notepad"]//Edit[@Id="15"]
+    Keyboard Type    /app:Application[@Name="notepad"]//Edit[@Id="15"]    Hello</code></pre>`,
+        tip: 'Warten Sie auf „Aufnahme läuft — bediene die Anwendung“, bevor Sie beginnen; frühere Schritte werden nicht aufgezeichnet.'
       },
       {
         id: 'recorder-anatomy',
@@ -1182,6 +1749,50 @@ Recording 21
   <strong>Jetzt ausführen</strong> (&#9889;) startet sofort eine Ausführung aus einem Zeitplan, auch wenn er pausiert ist,
   und ändert den nächsten geplanten Termin nicht. Dafür ist mindestens die Rolle <strong>Runner</strong> auf dem Repository nötig;
   Zeitpläne anlegen und bearbeiten erfordert <strong>Editor</strong>.
+</p>`
+      },
+      {
+        id: 'secret-masking',
+        title: 'Maskierung geheimer Werte',
+        content: `
+<p>
+  Die Werte von Umgebungsvariablen, die als <strong>geheim</strong> markiert sind (ab vier Zeichen), und die
+  Hosting-Tokens der Repositorys werden überall durch <code>***</code> ersetzt, wo man die Ergebnisse eines Laufs lesen kann:
+</p>
+<ul>
+  <li>Nach einem Lauf, ob Subprocess oder Docker, in jeder Textdatei seiner Ausgabe und in ihren Dateinamen (ein nach
+      einem Geheimnis benanntes Bildschirmfoto wird umbenannt, der Verweis im Log folgt); <code>output.xml</code>, <code>log.html</code> und
+      <code>report.html</code> werden aus der maskierten Ausgabe neu erzeugt, und die für Reports und Statistik
+      gespeicherten Ergebnisse stammen daraus.</li>
+  <li>In den Lauf- und Report-Ansichten, Downloads und Exporten, auch für früher gespeicherte Läufe.</li>
+  <li>In der <strong>Live-Ausgabe</strong> eines laufenden Tests, bevor sie einen Browser erreicht.</li>
+</ul>
+<p>
+  Die Ausgabe eines Laufs zu lesen braucht die Leserolle auf seinem Repository.
+</p>
+<h4>Grenzen</h4>
+<ul>
+  <li>Der Inhalt von Bildschirmfotos und anderen Binärdateien wird nicht maskiert: Ein auf einer Seite sichtbares
+      Geheimnis bleibt im Bild (es gibt keine Texterkennung). Halten Sie Geheimnisse vom Bildschirm fern, wenn ein Test
+      ein Bildschirmfoto macht, etwa indem Sie es vor der Eingabe eines Passworts aufnehmen. Eine Datei, deren
+      maskierter Name nicht vergeben werden kann (schon von einer anderen Datei belegt, oder unter Windows, wo
+      <code>*</code> in Namen nicht erlaubt ist), wird entfernt statt umbenannt.</li>
+  <li>Ausgabe, die vor dieser Version gespeichert wurde oder bevor eine Variable als geheim markiert war, wird beim
+      Auslesen maskiert; um sie auch gespeichert zu maskieren (einschließlich der komprimierten Daten in
+      <code>log.html</code>), ruft ein Administrator <code>POST /api/v1/audit/masking/run</code> auf.</li>
+  <li>Eine Datei, die der Docker-Container in einem Ordner hinterlassen hat, den der Server nicht beschreiben kann, wird
+      nur beim Auslesen maskiert.</li>
+  <li>Erkannt wird nur der gespeicherte Wert selbst: Ein Geheimnis mit weniger als vier Zeichen, ein kodiertes (etwa
+      Base64), geteiltes oder vom Test umgeformtes wird nicht maskiert, ebenso wenig ein Wert in einer Variablen, die
+      nicht als geheim markiert ist.</li>
+</ul>
+<p>
+  Der <strong>Assistent</strong> maskiert weiter, bevor etwas das Modell oder die gespeicherte Unterhaltung erreicht: jedes
+  Geheimnis der Instanz (alle Umgebungen, Webhook-Signatur-Geheimnisse, Anbieter-Schlüssel, Hosting-Tokens) und
+  Zugangsdaten in URLs. Ein Lauf, Trockenlauf oder eine Sitzung, die der Assistent startet, bekommt von der Umgebung
+  des Servers nur, was nötig ist (PATH, HOME, Gebietsschema, die Insecure-TLS-Variablen), dazu die Variablen der
+  Umgebung (setzen Sie einen Proxy wie <code>HTTPS_PROXY</code> dort: der des Servers wird nicht weitergegeben);
+  ein gewöhnlicher Lauf bekommt nie RoboScopes <code>SECRET_KEY</code> oder <code>DATABASE_URL</code>.
 </p>`
       }
     ]
@@ -1763,6 +2374,9 @@ Login Works
   Verzeichnis (<code>~/.roboscope/venvs/</code>).
 </p>
 <p>
+  Hat ein Projekt noch keine Umgebung, zeigt der Editor <strong>Umgebung automatisch einrichten</strong>: Ein Klick erstellt die Standard-Umgebung mit Robot Framework und den wichtigsten Bibliotheken und ordnet sie dem Projekt zu.
+</p>
+<p>
   Nach der Erstellung ist das venv sofort verf\u00FCgbar und kann mit Paketen
   best\u00FCckt werden. Robot Framework wird <em>nicht</em> automatisch
   installiert \u2014 f\u00FCgen Sie es bei Bedarf manuell hinzu.
@@ -1976,6 +2590,16 @@ Login Works
 <p>
   In der Navigation wird der Men\u00FCpunkt nur angezeigt, wenn der angemeldete
   Benutzer die Rolle <em>Admin</em> besitzt.
+</p>
+<h4>Wie Einstellungen angezeigt werden</h4>
+<p>
+  Die Reiter <strong>Allgemein</strong> und <strong>KI &amp; Assistent</strong> gruppieren die Einstellungen nach
+  Thema: Zuerst kommt jeweils der Funktionsschalter, darunter, was von ihm abhängt (wer ihn nutzen darf, seine
+  Grenzen); die Schalter, die Code in Läufe laden, stehen zuletzt. Jede Einstellung hat einen Namen und eine kurze
+  Beschreibung; ihr technischer Schlüssel (zum Beispiel <code>features.assistant</code>) steht klein darunter, weil
+  die API und diese Dokumentation ihn verwenden. Ein Funktionsschalter nennt außerdem seine Umgebungsvariable (zum
+  Beispiel <code>ROBOSCOPE_FEATURE_ASSISTANT</code>); ein so gesetzter Schalter lässt sich hier nicht ändern.
+  Einstellungen <em>Wer … darf</em> sind Rollenauswahlen.
 </p>`
       },
       {
@@ -2135,7 +2759,7 @@ Login Works
   <li>Geben Sie optional ein <strong>Secret</strong> f\u00FCr die HMAC-SHA256-Signierung ein.</li>
   <li>W\u00E4hlen Sie die <strong>Ereignisse</strong> aus, die Sie abonnieren m\u00F6chten:
     <code>run.started</code>, <code>run.passed</code>, <code>run.failed</code>,
-    <code>run.error</code>, <code>run.cancelled</code>, <code>run.timeout</code>.
+    <code>run.error</code>, <code>run.cancelled</code>, <code>run.timeout</code>, <code>repair.finished</code>.
   </li>
   <li>Klicken Sie auf <strong>Speichern</strong>.</li>
 </ol>
@@ -2400,7 +3024,7 @@ Login Works
         content: `<p>Bei einer gemeinsam genutzten oder entfernten Installation, bei der die Python-Umgebungen zentral verwaltet werden, können Sie die <strong>Paketverwaltung</strong> deaktivieren, sodass Endnutzer in der verwalteten Umgebung keine Pakete installieren, deinstallieren oder aktualisieren, keine Docker-Images bauen und kein <code>rfbrowser init</code> ausführen können.</p>
 <h4>So deaktivieren Sie die Funktion</h4>
 <ul>
-  <li><strong>Über die Oberfläche</strong> &mdash; setzen Sie unter <strong>Einstellungen &gt; Allgemein &gt; features</strong> die Option <code>features.packageManagement</code> auf <em>Nein</em>.</li>
+  <li><strong>Über die Oberfläche</strong> &mdash; schalten Sie unter <strong>Einstellungen &gt; Allgemein &gt; Paketverwaltung</strong> den Schalter <em>Paketverwaltung erlauben</em> (<code>features.packageManagement</code>) aus.</li>
   <li><strong>Über das Deployment</strong> (harte Sperre) &mdash; setzen Sie die Umgebungsvariable <code>ROBOSCOPE_FEATURE_PACKAGE_MANAGEMENT=false</code> auf dem Server. Diese hat Vorrang vor dem In-App-Schalter und zeigt ihn als 🔒 gesperrt (nicht editierbar) an. Eine Änderung der Umgebungsvariable wird beim nächsten Neustart wirksam.</li>
 </ul>
 <p>Die Auflösungsreihenfolge ist <strong>Umgebungsvariable &rarr; Datenbank-Einstellung &rarr; Standard (aktiviert)</strong>.</p>
@@ -2415,10 +3039,10 @@ Login Works
       }
     ]
   },
-  // ─── 10. KI & Generierung ──────────────────────────────────────────
+  // ─── 10. KI & Assistent ──────────────────────────────────────────
   {
     id: 'ai-generation',
-    title: 'KI & Generierung',
+    title: 'KI & Assistent',
     icon: '🤖',
     subsections: [
       {
@@ -2430,18 +3054,13 @@ Login Works
   KI-gestützte Funktionen bei der Robot-Framework-Testentwicklung:
 </p>
 <ul>
-  <li><strong>Spec-zu-Robot-Generierung</strong> &mdash; Schreibe eine <code>.roboscope</code>-YAML-Spezifikation
-      und lasse das LLM eine vollständige <code>.robot</code>-Testdatei daraus generieren.</li>
-  <li><strong>Robot-zu-Spec-Extraktion</strong> &mdash; Extrahiere eine <code>.roboscope</code>-Spezifikation
-      aus einer bestehenden <code>.robot</code>-Datei.</li>
+  <li><strong>Der Assistent</strong> &mdash; Mit der Anwendung arbeiten und Tests bauen und reparieren, in einer Unterhaltung; siehe das Kapitel <em>Assistent</em>.</li>
   <li><strong>KI-Fehleranalyse</strong> &mdash; Automatische Analyse von Testfehlern in Reports
       mit Ursachenermittlung und Lösungsvorschlägen.</li>
-  <li><strong>Drift-Erkennung</strong> &mdash; Erkennung manueller Änderungen an generierten
-      <code>.robot</code>-Dateien.</li>
 </ul>
 <p>
   Alle KI-Funktionen erfordern mindestens einen <strong>LLM-Anbieter</strong> unter
-  <strong>Einstellungen &gt; KI &amp; Generierung</strong>.
+  <strong>Einstellungen &gt; KI &amp; Assistent</strong>.
 </p>`
       },
       {
@@ -2449,7 +3068,7 @@ Login Works
         title: 'LLM-Anbieter konfigurieren',
         content: `
 <p>
-  Navigiere zu <strong>Einstellungen &gt; KI &amp; Generierung</strong> (Admin-Rolle erforderlich)
+  Navigiere zu <strong>Einstellungen &gt; KI &amp; Assistent</strong> (Admin-Rolle erforderlich)
   und klicke auf <strong>Anbieter hinzufügen</strong>. RoboScope unterstützt vier Anbietertypen:
 </p>
 <table>
@@ -2486,7 +3105,7 @@ Login Works
   <li><strong>Prüfen, ob es läuft</strong> &mdash; <code>ollama list</code> zeigt
       installierte Modelle. Die API sollte unter <code>http://localhost:11434</code>
       erreichbar sein.</li>
-  <li><strong>In RoboScope konfigurieren</strong> &mdash; Einstellungen &gt; KI &amp; Generierung,
+  <li><strong>In RoboScope konfigurieren</strong> &mdash; Einstellungen &gt; KI &amp; Assistent,
       Anbieter hinzufügen:
       <ul>
         <li><strong>Anbietertyp:</strong> Ollama (Lokal)</li>
@@ -2506,37 +3125,23 @@ Login Works
   <li><strong>Langsame Generierung</strong> &mdash; Lokale Modelle sind langsamer als Cloud-APIs,
       besonders ohne GPU (30&ndash;120 Sekunden).</li>
 </ul>`,
-        tip: 'Für beste Ergebnisse bei der Code-Generierung verwende Modelle mit mindestens 7B Parametern (z.B. mistral, llama3.1).'
+        tip: 'Für beste Ergebnisse verwende Modelle mit mindestens 7B Parametern (z.B. mistral, llama3.1).'
       },
       {
-        id: 'ai-spec-generation',
-        title: 'Tests aus Spezifikationen generieren',
+        id: 'ai-tests-in-chat',
+        title: 'Der Generieren-Dialog ist entfernt',
         content: `
 <p>
-  Das <code>.roboscope</code>-Format ist eine YAML-basierte Testspezifikation.
-  Das LLM übersetzt diese in ausführbare <code>.robot</code>-Dateien.
+  Die Generierung aus einem einzelnen Prompt wurde <strong>entfernt</strong>: Die Dialoge <strong>Generieren</strong> und
+  <strong>Spec extrahieren</strong> des Explorers und die Endpunkte dahinter gibt es
+  nicht mehr. Tests entstehen in einer Unterhaltung mit dem <strong>Assistenten</strong>, der sich die echte Anwendung
+  ansieht, jede Änderung als Diff zeigt und ohne Ihre Freigabe nichts ins Projekt schreibt (siehe
+  <em>Tests im Chat bauen und reparieren</em>).
 </p>
-<ol>
-  <li>Im <strong>Explorer</strong> eine <code>.roboscope</code>-Datei erstellen oder öffnen.</li>
-  <li><strong>Generate</strong> in der Toolbar klicken.</li>
-  <li>LLM-Anbieter auswählen und <strong>Generate</strong> klicken.</li>
-  <li>Generierten Code in der <strong>Diff-Vorschau</strong> prüfen.</li>
-  <li><strong>Akzeptieren &amp; Datei schreiben</strong> oder <strong>Verwerfen</strong>.</li>
-</ol>`
-      },
-      {
-        id: 'ai-reverse-extract',
-        title: 'Spezifikationen aus Robot-Dateien extrahieren',
-        content: `
 <p>
-  Für bestehende <code>.robot</code>-Dateien ohne Spezifikation:
-</p>
-<ol>
-  <li>Eine <code>.robot</code>-Datei im Explorer öffnen.</li>
-  <li><strong>Spec extrahieren</strong> in der Toolbar klicken.</li>
-  <li>Das LLM erzeugt eine <code>.roboscope</code>-YAML-Spezifikation.</li>
-  <li>Ergebnis prüfen und akzeptieren.</li>
-</ol>`
+  Erhalten bleiben: KI-Fehleranalyse mit ihren Patch-Vorschlägen, Anbieterverwaltung, Keyword-Wissen, der
+  <code>.roboscope</code>-Spec-Editor und die Xray-Brücke. Alte Generierungsaufträge bleiben lesbar.
+</p>`
       }
     ]
   },
@@ -2732,6 +3337,36 @@ Login Works
   Sprache an. Diese Dokumentation ist in Englisch, Deutsch, Franz&ouml;sisch und
   Spanisch verfasst; ist die Oberfl&auml;che auf Chinesisch eingestellt, wird die
   Dokumentation auf Englisch angezeigt.
+</p>`
+      },
+      {
+        id: 'harness-cli',
+        title: 'Harness-CLI für Ihren eigenen Coding-Agenten',
+        content: `
+<p>
+  Arbeiten Sie mit einem eigenen Coding-Agenten (Claude Code, GitHub Copilot, Cursor, Codex), gibt die Harness ihm,
+  was der Assistent in RoboScope nutzt, als Kommandozeilenwerkzeug <code>roboscope</code> im Paket
+  <code>robotframework-roboscope</code>:
+</p>
+<pre><code>pip install robotframework-roboscope</code></pre>
+<p>
+  Das Paket erscheint ab dem nächsten CLI-Release auf PyPI; bis es dort verfügbar ist, installieren Sie das Wheel aus
+  dem Ordner <code>wheels/</code> der RoboScope-Distribution. Installieren Sie es in das eigene Python-Environment des
+  Testprojekts (Python 3.11+, Robot Framework 7.1+) und rufen Sie im Wurzelverzeichnis des Projekts
+  <code>roboscope skill</code> auf: Es schreibt die Anweisungen für den Agenten als Claude-Code-Skill und als Abschnitt
+  der <code>AGENTS.md</code>.
+</p>
+<ul>
+  <li><code>roboscope targets</code>, <code>facts</code> &mdash; die Zielkarte und die Fakten Ihrer Umgebung.</li>
+  <li><code>roboscope session start</code>, <code>step</code>, <code>observe</code> &mdash; einzelne Keywords gegen das
+      Ziel und ein Seiten-Digest mit geprüften Locatoren.</li>
+  <li><code>roboscope keywords</code>, <code>run</code>, <code>failures</code> &mdash; Keyword-Suche, Lauf und Probelauf
+      mit Fehler-Digest.</li>
+</ul>
+<p>
+  Jeder Schritt und jeder Lauf bleibt innerhalb der Zielkarte, Geheimnisse bleiben Namen (<code>%{NAME}</code>) und
+  erscheinen als <code>***</code>. Die CLI ruft kein Modell auf und sendet keine Telemetrie. Im <strong>Server-Modus</strong>
+  nutzt sie die Team-Umgebungen und Läufe dieses RoboScope-Servers.
 </p>`
       }
     ]
